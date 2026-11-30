@@ -198,7 +198,7 @@ Popup {
                 ConfigNavRow {
                     Layout.preferredHeight: root.optionHeight
                     objectName: "chatOpenSettings"; buttonIcon: "settings"; title: Translation.tr("Open settings")
-                    onClicked: { root.close(); Quickshell.execDetached(["env", "QS_SETTINGS_PAGE=ai", "QS_SETTINGS_SECTION=", "QS_SETTINGS_SEARCH=", "qs", "-p", Quickshell.shellPath("settings.qml")]); }
+                    onClicked: { root.close(); Quickshell.execDetached(["env", "QS_SETTINGS_PAGE=ai", "QS_SETTINGS_SECTION=", "QS_SETTINGS_SEARCH=", Quickshell.shellPath("scripts/settings-app")]); }
                 }
             }
         }

@@ -67,12 +67,17 @@ def start(binary):
 
 
 def show_progress():
-    page = Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local/state') / 'quickshell/user/settings_page.txt'
-    page.parent.mkdir(parents=True, exist_ok=True)
-    page.write_text('updates')
-    shell = Path(os.environ.get('XDG_CONFIG_HOME') or Path.home() / '.config') / 'quickshell/ii/settings.qml'
-    subprocess.Popen(['qs', '-p', str(shell)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, start_new_session=True)
+    launcher = (
+        Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+        / "quickshell/ii/scripts/settings-app"
+    )
+    subprocess.Popen(
+        [str(launcher), "--page", "updates"],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
 
 
 def worker(binary):

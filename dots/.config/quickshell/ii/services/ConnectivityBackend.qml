@@ -82,7 +82,7 @@ Singleton {
 
     /** Opens the settings app on one of its pages, from the bar and the sidebars. */
     function openSettings(page: string): void {
-        Quickshell.execDetached(["env", `QS_SETTINGS_PAGE=${page}`, "QS_SETTINGS_SECTION=", "QS_SETTINGS_SEARCH=", "qs", "-p", Quickshell.shellPath("settings.qml")]);
+        Quickshell.execDetached(["env", `QS_SETTINGS_PAGE=${page}`, "QS_SETTINGS_SECTION=", "QS_SETTINGS_SEARCH=", Quickshell.shellPath("scripts/settings-app")]);
     }
 
     function start(): void {

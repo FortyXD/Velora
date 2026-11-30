@@ -62,8 +62,9 @@ SettingsDetailPage {
     Component.onCompleted: {
         if (root.pageShown)
             Ai.refreshLists();
-        if (Quickshell.env("QS_AI_ADD_CONNECTION") === "1")
-            Qt.callLater(() => providers.openEditor(null));
+    }
+    function addConnection() {
+        providers.openEditor(null);
     }
     onPageShownChanged: if (root.pageShown)
                             Ai.refreshLists()
