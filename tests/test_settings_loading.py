@@ -1,4 +1,5 @@
-"""Exercise the real settings host: asynchronous warmup, navigation and suspended work."""
+"""Exercise the real settings host: lazy navigation, explicit search and suspended work."""
+
 import json
 import os
 from pathlib import Path
@@ -8,13 +9,15 @@ import unittest
 import test_connectivity_pages as pages
 
 
-FIXTURE = '''import QtQuick
+FIXTURE = """import QtQuick
 import qs.modules.common.widgets
 ContentPage {
     property int visits: 0
     property int reveals: 0
     property bool activeAtCompletion: true
     property string sectionKey: ""
+    property int connectionRequests: 0
+    function addConnection() { connectionRequests++; }
     onPageShownChanged: if (pageShown) visits++
     Component.onCompleted: activeAtCompletion = pageShown
     function navigateToSection(key) { sectionKey = key; }
@@ -29,7 +32,7 @@ ContentPage {
     }
     Repeater { model: 800; delegate: Item { width: 10; height: 1 } }
 }
-'''
+"""
 
 
 @unittest.skipUnless((pages.QS and pages.CARGO and pages.DBUS) or pages.REQUIRED,
@@ -40,13 +43,27 @@ class SettingsLoadingTests(unittest.TestCase):
         pages.SettingsPagesTests.setUpClass()
         cls.runner = pages.SettingsPagesTests()
 
-    def run_host(self, probe, *, fixture=False):
+    def run_host(self, probe, *, fixture=False, prewarm=False):
         source = (pages.SHELL / 'settings.qml').read_text()
         source = source.replace('    id: root\n', '    id: root\n' + probe, 1)
+        if prewarm:
+            source = source.replace(
+                'visible: Quickshell.env("QS_SETTINGS_PREWARM") !== "1"',
+                "visible: false",
+                1,
+            )
         if fixture:
-            entries = [dict(key=key, name=key, description='', icon='settings', color='#888888',
-                            component='Missing.qml' if key == 'broken' else 'Fixture.qml')
-                       for key in ('first', 'second', 'third', 'fourth', 'broken')]
+            entries = [
+                dict(
+                    key=key,
+                    name=key,
+                    description="",
+                    icon="settings",
+                    color="#888888",
+                    component="Missing.qml" if key == "broken" else "Fixture.qml",
+                )
+                for key in ("first", "second", "third", "fourth", "broken", "ai")
+            ]
             source = source.replace('        root.initialized = true;',
                                     '        root.pages = ' + json.dumps(entries) + ';\n'
                                     '        root.currentPage = 0;\n'
@@ -57,7 +74,8 @@ class SettingsLoadingTests(unittest.TestCase):
                                       page_sources={'Fixture.qml': FIXTURE} if fixture else None)
 
     def test_warmup_navigation_search_and_suspend(self):
-        output = self.run_host(r'''
+        output = self.run_host(
+            r"""
     property int testStage: 0
     property int testTicks: 0
     property var savedPage: null
@@ -97,7 +115,9 @@ class SettingsLoadingTests(unittest.TestCase):
                 root.savedPage = root.currentPageItem;
                 root.testStage++;
             } else if (root.testStage === 3) {
-                if (!root.backgroundPreload) return;
+                if (root.testTicks < 65) return;
+                if (!root.check(!root.backgroundPreload && !root.pageItemAt(3) && !root.pageItemAt(4),
+                                "idle window constructed unvisited pages")) return;
                 root.hide();
                 root.testTicks = 0;
                 root.savedSettled = root.settledPages;
@@ -115,13 +135,13 @@ class SettingsLoadingTests(unittest.TestCase):
                 if (root.preloading) return;
                 if (!root.check(root.currentPageItem === root.savedPage && root.savedPage.pageShown,
                                 "resume discarded cached page")) return;
-                if (!root.check(root.pageItemAt(3).visits === 0, "background page started active work")) return;
-                if (!root.check(pageRepeater.itemAt(4).status === Loader.Error && !root.loadingPage,
-                                "failed page stalled warmup")) return;
                 sidebar.searchText = "Fixture needle";
                 root.testStage++;
             } else if (root.testStage === 6) {
-                if (searchView.results.length < 4) return;
+                if (root.preloading || searchView.results.length < 4) return;
+                if (!root.check(root.pageItemAt(3).visits === 0, "search indexing started active work")) return;
+                if (!root.check(pageRepeater.itemAt(4).status === Loader.Error && !root.loadingPage,
+                                "failed page stalled search indexing")) return;
                 if (!root.check(!root.savedPage.pageShown, "search left a page active")) return;
                 const result = searchView.results.find(entry => entry.pageIndex === 3);
                 if (!root.check(!!result?.item, "search missed warmed page")) return;
@@ -152,10 +172,86 @@ class SettingsLoadingTests(unittest.TestCase):
     Timer { interval: 20000; running: true; onTriggered: {
         console.log("CHECK_FAIL timeout at stage " + root.testStage); Qt.quit();
     } }
-''', fixture=True)
+""",
+            fixture=True,
+        )
         self.assertIn('DRIVER_PASS', output, output[-7000:])
         self.assertNotIn('CHECK_FAIL', output, output[-7000:])
         self.assertNotRegex(output, r'TypeError|ReferenceError|Binding loop|Cannot assign|Unable to assign')
+
+    def test_hidden_prewarm_close_reopen_and_repeated_actions(self):
+        output = self.run_host(
+            r"""
+    property int stage: 0
+    property int ticks: 0
+    property var cached: null
+    function checkResident(ok, message) {
+        if (!ok) { console.log("CHECK_FAIL " + message); Qt.quit(); }
+        return ok;
+    }
+    Timer {
+        interval: 20; running: true; repeat: true
+        onTriggered: {
+            if (!root.initialized) return;
+            root.ticks++;
+            if (root.stage === 0) {
+                if (root.ticks < 55) return;
+                if (!root.checkResident(!root.visible && root.settledPages === 0 && !root.loadingPage,
+                                        "hidden prewarm created pages or showed a window")) return;
+                Quickshell.execDetached(["qs", "-p", Quickshell.shellPath("shell.qml"), "ipc", "call",
+                                         "settings", "open", "ai", "", "", "true"]);
+                root.stage++;
+            } else if (root.stage === 1) {
+                if (!root.currentPageItem || root.currentPageItem.connectionRequests !== 1) return;
+                root.cached = root.currentPageItem;
+                root.close();
+                root.ticks = 0;
+                root.stage++;
+            } else if (root.stage === 2) {
+                if (root.ticks < 55) return;
+                if (!root.checkResident(!root.visible && !root.cached.pageShown && !root.loadingPage,
+                                        "closing did not suspend the resident page")) return;
+                Quickshell.execDetached(["qs", "-p", Quickshell.shellPath("shell.qml"), "ipc", "call",
+                                         "settings", "open", "ai", "", "", "true"]);
+                root.stage++;
+            } else if (root.stage === 3) {
+                if (!root.currentPageItem || root.currentPageItem.connectionRequests !== 2) return;
+                if (!root.checkResident(root.currentPageItem === root.cached && root.windowUsable,
+                                        "reopen replaced the cached page")) return;
+                root.showMinimized();
+                root.openSettings("ai", "", "", false);
+                root.ticks = 0;
+                root.stage++;
+            } else if (root.stage === 4) {
+                if (root.ticks < 55) return;
+                if (!root.checkResident(root.windowUsable && root.settledPages === 1 && !root.preloading
+                                        && !warmupDelay.running && !nextPageTimer.running,
+                                        "visible idle loaded other pages or kept scheduling work")) return;
+                root.openSettings("third", "target", "", false);
+                root.openSettings("second", "", "", false);
+                root.stage++;
+            } else if (root.stage === 5) {
+                if (!root.currentPageItem) return;
+                if (!root.checkResident(root.currentPageData.key === "second" && !revealTimer.running
+                                        && !root.pendingAddConnection,
+                                        "replacement request retained a stale action or section")) return;
+                console.log("DRIVER_PASS"); Qt.quit();
+            }
+        }
+    }
+    Timer { interval: 12000; running: true; onTriggered: {
+        console.log("CHECK_FAIL resident timeout at stage " + root.stage); Qt.quit();
+    } }
+""",
+            fixture=True,
+            prewarm=True,
+        )
+        self.assertIn("DRIVER_PASS", output, output[-7000:])
+        self.assertNotIn("CHECK_FAIL", output, output[-7000:])
+        self.assertNotRegex(
+            output,
+            r"TypeError|ReferenceError|Binding loop|Cannot assign|Unable to assign",
+        )
 
     def test_real_pages_navigation_and_event_loop(self):
         output = self.run_host(r'''
@@ -376,7 +472,7 @@ ApplicationWindow {
         self.runner.assert_clean(output)
 
     def test_wallpaper_preview_only_ticks_on_its_visible_page(self):
-        output = self.run_host(r'''
+        output = self.run_host(r"""
     property int energyStage: 0
     property int energyTicks: 0
     property var shaderPreview: null
@@ -398,11 +494,13 @@ ApplicationWindow {
         onTriggered: {
             if (root.energyStage === 0) {
                 Config.options.background.shaderWallpaper.name = "aurora";
+                root.openPage("wallpaper");
                 const wallpaper = root.pageItemAt(root.pageIndex("wallpaper"));
                 if (!wallpaper) return;
                 root.shaderPreview = root.findPreview(root.findPreview(wallpaper, "panoramaMedia"), "shader");
                 root.tile = root.findPreview(wallpaper, "wallpaperLive-aurora");
                 if (!root.energyCheck(!!root.shaderPreview && !!root.tile, "shader preview missing")) return;
+                root.openPage("wifi");
                 root.savedShaderTime = root.shaderPreview.time;
                 root.energyStage++;
             } else if (++root.energyTicks >= 6) {
@@ -434,7 +532,7 @@ ApplicationWindow {
         }
     }
     Timer { interval: 18000; running: true; onTriggered: { console.log("CHECK_FAIL preview timeout"); Qt.quit(); } }
-''')
+""")
         self.assertIn('DRIVER_PASS', output, output[-7000:])
         self.assertNotIn('CHECK_FAIL', output, output[-7000:])
         self.assertNotRegex(output, r'TypeError|ReferenceError|Binding loop|Cannot assign|Unable to assign')

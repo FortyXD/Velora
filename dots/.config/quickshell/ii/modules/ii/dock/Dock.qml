@@ -156,7 +156,7 @@ Scope {
                     { type: "separator" },
                     {
                         text: Translation.tr("Dock settings…"),
-                        action: () => Quickshell.execDetached(["env", "QS_SETTINGS_PAGE=desktop", "qs", "-p", Quickshell.shellPath("settings.qml")])
+                        action: () => Quickshell.execDetached(["env", "QS_SETTINGS_PAGE=desktop", Quickshell.shellPath("scripts/settings-app")])
                     },
                 ];
             }

@@ -146,7 +146,7 @@ Item {
             colBackgroundHover: Appearance.colors.colSecondaryContainerHover
             colRipple: Appearance.colors.colSecondaryContainerActive
             onClicked: {
-                Quickshell.execDetached(["env", "QS_SETTINGS_PAGE=shortcuts", "qs", "-p", Quickshell.shellPath("settings.qml")]);
+                Quickshell.execDetached(["env", "QS_SETTINGS_PAGE=shortcuts", Quickshell.shellPath("scripts/settings-app")]);
                 root.closeRequested();
             }
             contentItem: RowLayout {

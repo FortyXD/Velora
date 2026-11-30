@@ -81,6 +81,14 @@ ShellRoot {
     }
 
 
+    // Prewarm only after the desktop has settled. Repeated shell starts reuse the
+    // resident settings host; no page is constructed until it is opened.
+    Timer {
+        interval: 5000
+        running: Config.ready
+        onTriggered: Quickshell.execDetached([Quickshell.shellPath("scripts/settings-app"), "--prewarm"])
+    }
+
     // Panel families
     property list<string> families: ["velora", "waffle"]
     property string activePanelFamily

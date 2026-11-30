@@ -31,7 +31,7 @@ WindowDialog {
         DialogButton { // Settings → Sound: devices, every app's volume and device, microphone test
             buttonText: Translation.tr("Details")
             onClicked: {
-                Quickshell.execDetached(["env", "QS_SETTINGS_PAGE=sound", "qs", "-p", Quickshell.shellPath("settings.qml")]);
+                Quickshell.execDetached(["env", "QS_SETTINGS_PAGE=sound", Quickshell.shellPath("scripts/settings-app")]);
                 GlobalStates.closeSidebars();
             }
         }

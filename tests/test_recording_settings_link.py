@@ -52,7 +52,7 @@ class RecordingSettingsLinkTests(unittest.TestCase):
     def test_service_opens_exact_section_without_changing_recording(self):
         with tempfile.TemporaryDirectory(prefix='velora settings link ') as directory:
             root = Path(directory)
-            for path in ('services', 'modules/common/functions', 'bin'):
+            for path in ("services", "modules/common/functions", "bin", "scripts"):
                 (root / path).mkdir(parents=True, exist_ok=True)
             shutil.copy2(SHELL / 'services/ScreenRecorder.qml', root / 'services/ScreenRecorder.qml')
             (root / 'GlobalStates.qml').write_text(
@@ -70,7 +70,7 @@ class RecordingSettingsLinkTests(unittest.TestCase):
                 'pragma Singleton\nimport Quickshell\nSingleton { function tr(text) { return text; } }')
             (root / 'modules/common/functions/FileUtils.qml').write_text(
                 'pragma Singleton\nimport Quickshell\nSingleton { function trimFileProtocol(text) { return text.replace("file://", ""); } }')
-            launcher = root / 'bin/qs'
+            launcher = root / "scripts/settings-app"
             launcher.write_text('#!/usr/bin/env python3\nimport json, os, pathlib, sys\n'
                                 + 'pathlib.Path(' + repr(str(root / 'launch.json')) + ').write_text(json.dumps(dict('
                                 + 'args=sys.argv[1:], page=os.environ.get("QS_SETTINGS_PAGE"), '
@@ -92,7 +92,10 @@ Scope {
     } }
 }''', {'PATH': str(root / 'bin') + os.pathsep + os.environ['PATH'], 'QS_SETTINGS_SEARCH': 'inherited search'})
             launch = json.loads((root / 'launch.json').read_text())
-            self.assertEqual(launch, dict(args=['-p', str(root / 'settings.qml')], page='tools', section='screen-recording', search=''))
+            self.assertEqual(
+                launch,
+                dict(args=[], page="tools", section="screen-recording", search=""),
+            )
             self.assertEqual((root / 'backend-calls').read_text().splitlines(), ['watch'])
 
     @unittest.skipUnless(QS, 'Quickshell runtime is not installed')

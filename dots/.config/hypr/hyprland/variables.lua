@@ -17,8 +17,8 @@ local variables = {
     dont_load_default_keybinds = false,
 }
 
-variables.settingsApp = [=[XDG_CURRENT_DESKTOP=gnome ~/.config/hypr/hyprland/scripts/launch_first_available.sh "qs -p ~/.config/quickshell/]=]
+variables.settingsApp = [=["${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/]=]
     .. variables.qsConfig
-    .. [=[/settings.qml" "systemsettings" "gnome-control-center" "better-control"]=]
+    .. [=[/scripts/settings-app"]=]
 
 return variables

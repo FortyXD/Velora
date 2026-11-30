@@ -333,7 +333,7 @@ Singleton {
         if (GlobalStates.screenLocked || !paths.length) return;
         if (!allowFiles) { problem = Translation.tr("File access is disabled in Chat options"); origin = surface ?? "sidebar"; reveal(); return; }
         if (!Config.ready || Config.options.policies.ai === 0) {
-            Quickshell.execDetached(["env", "QS_SETTINGS_PAGE=ai", "qs", "-p", Quickshell.shellPath("settings.qml")]);
+            Quickshell.execDetached(["env", "QS_SETTINGS_PAGE=ai", Quickshell.shellPath("scripts/settings-app")]);
             return;
         }
         if (SidebarChat.busy) { reveal(); return; }

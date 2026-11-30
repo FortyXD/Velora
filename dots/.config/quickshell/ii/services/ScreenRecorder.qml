@@ -79,7 +79,7 @@ Singleton {
     }
     function openSettings() {
         Quickshell.execDetached(["env", "QS_SETTINGS_PAGE=tools", "QS_SETTINGS_SECTION=screen-recording",
-            "QS_SETTINGS_SEARCH=", "qs", "-p", Quickshell.shellPath("settings.qml")]);
+            "QS_SETTINGS_SEARCH=", Quickshell.shellPath("scripts/settings-app")]);
     }
 
     Timer {

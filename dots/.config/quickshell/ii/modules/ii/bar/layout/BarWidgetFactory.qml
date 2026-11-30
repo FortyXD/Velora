@@ -426,7 +426,7 @@ QtObject {
             property var host: null
             iconName: "settings"
             tooltipText: Translation.tr("Settings")
-            onClicked: Quickshell.execDetached(["qs", "-p", Quickshell.shellPath("settings.qml")])
+            onClicked: Quickshell.execDetached([Quickshell.shellPath("scripts/settings-app")])
         }
     }
 
