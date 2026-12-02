@@ -521,6 +521,9 @@
             "enabled": false
         }
     },
+    "settings": {
+        "prewarm": false
+    },
     "sidebar": {
         "ai": {
             "textFadeIn": false

@@ -149,6 +149,15 @@ SettingsDetailPage {
 
             ContentSection {
                 title: Translation.tr("Shell options")
+                ConfigSwitch {
+                    objectName: "settingsPrewarm"
+                    buttonIcon: "bolt"
+                    autoToggle: false
+                    text: Translation.tr("Prewarm settings")
+                    description: Translation.tr("Open settings faster by keeping a hidden process in memory (about 150–200 MiB). When off, closing settings releases its memory.")
+                    checked: Config.options.settings.prewarm
+                    onClicked: Config.options.settings.prewarm = !checked
+                }
                 SettingsBranchLink {
                     branch: wallpaperSources
                     buttonIcon: "photo_library"

@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Prewarm Velora settings, or show the resident window with an optional deep link."""
+"""Open Velora settings, or prewarm its optional resident host."""
 
 import argparse
 import fcntl
@@ -70,7 +70,11 @@ def launch(prewarm, page, section, search, add_connection):
             "QS_AI_ADD_CONNECTION",
         ):
             environment.pop(name, None)
-        environment.update(QS_SETTINGS_PREWARM="1", XDG_CURRENT_DESKTOP="gnome")
+        environment.update(
+            QS_SETTINGS_START_HIDDEN="1",
+            QS_SETTINGS_PREWARM="1" if prewarm else "0",
+            XDG_CURRENT_DESKTOP="gnome",
+        )
         with (state / "settings.log").open("w") as log:
             process = subprocess.Popen(
                 ["qs", "-n", "-p", str(SETTINGS)],
@@ -84,7 +88,12 @@ def launch(prewarm, page, section, search, add_connection):
         while time.monotonic() < deadline:
             if request():
                 return 0
-            if process.poll() not in (None, 0):
+            status = process.poll()
+            if status == 0 and prewarm:
+                # The host can decline prewarm when the preference was disabled
+                # while the delayed startup request was in flight.
+                return 0
+            if status not in (None, 0):
                 break
             time.sleep(0.1)
         if process.poll() is None:
@@ -106,7 +115,7 @@ def main():
     parser.add_argument(
         "--prewarm",
         action="store_true",
-        help="initialize hidden; do not show the window",
+        help="initialize hidden if enabled; do not show the window",
     )
     parser.add_argument("--page", default=os.environ.get("QS_SETTINGS_PAGE", ""))
     parser.add_argument("--section", default=os.environ.get("QS_SETTINGS_SECTION", ""))

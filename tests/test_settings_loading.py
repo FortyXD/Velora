@@ -43,15 +43,11 @@ class SettingsLoadingTests(unittest.TestCase):
         pages.SettingsPagesTests.setUpClass()
         cls.runner = pages.SettingsPagesTests()
 
-    def run_host(self, probe, *, fixture=False, prewarm=False):
+    def run_host(self, probe, *, fixture=False, prewarm=False, keep_resident=True):
         source = (pages.SHELL / 'settings.qml').read_text()
         source = source.replace('    id: root\n', '    id: root\n' + probe, 1)
         if prewarm:
-            source = source.replace(
-                'visible: Quickshell.env("QS_SETTINGS_PREWARM") !== "1"',
-                "visible: false",
-                1,
-            )
+            source = source.replace("visible: !root.startHidden", "visible: false", 1)
         if fixture:
             entries = [
                 dict(
@@ -70,8 +66,12 @@ class SettingsLoadingTests(unittest.TestCase):
                                     '        root.history = [0];\n'
                                     '        root.historyIndex = 0;\n'
                                     '        root.initialized = true;', 1)
-        return self.runner.run_driver(source, settings_page='wifi',
-                                      page_sources={'Fixture.qml': FIXTURE} if fixture else None)
+        return self.runner.run_driver(
+            source,
+            settings_page="wifi",
+            page_sources={"Fixture.qml": FIXTURE} if fixture else None,
+            initial_config={"settings": {"prewarm": True}} if keep_resident else {},
+        )
 
     def test_warmup_navigation_search_and_suspend(self):
         output = self.run_host(
@@ -252,6 +252,77 @@ class SettingsLoadingTests(unittest.TestCase):
             output,
             r"TypeError|ReferenceError|Binding loop|Cannot assign|Unable to assign",
         )
+
+    def test_prewarm_is_opt_in_and_disabling_it_releases_hidden_host(self):
+        output = self.run_host(
+            r"""
+    property int preferenceStage: 0
+    property int preferenceTicks: 0
+    function checkPreference(ok, message) {
+        if (!ok) { console.log("CHECK_FAIL " + message); Qt.quit(); }
+        return ok;
+    }
+    Timer {
+        interval: 30; running: true; repeat: true
+        onTriggered: {
+            if (!root.initialized || !Config.ready) return;
+            if (root.preferenceStage === 0) {
+                if (!root.checkPreference(!Config.options.settings.prewarm && !root.keepResident,
+                                          "prewarm enabled by default")) return;
+                root.openSettings("advanced", "", "", false);
+                root.preferenceStage++;
+            } else if (root.preferenceStage === 1) {
+                if (!root.currentPageItem) return;
+                const row = root.findSection(root.currentPageItem, "settingsPrewarm");
+                if (!root.checkPreference(!!row && !row.checked, "Advanced toggle missing or checked")) return;
+                row.clicked();
+                root.preferenceStage++;
+            } else if (root.preferenceStage === 2) {
+                if (!root.keepResident) return;
+                root.close();
+                root.preferenceStage++;
+            } else if (root.preferenceStage === 3) {
+                if (++root.preferenceTicks < 12) return;
+                if (!root.checkPreference(!root.visible && root.keepResident, "opt-in did not retain host")) return;
+                console.log("DRIVER_PASS");
+                Config.options.settings.prewarm = false;
+                root.preferenceStage++;
+            }
+        }
+    }
+    Timer { interval: 12000; running: true; onTriggered: {
+        console.log("CHECK_FAIL preference host did not exit"); Qt.quit();
+    } }
+""",
+            keep_resident=False,
+        )
+        self.assertIn("DRIVER_PASS", output, output[-7000:])
+        self.assertNotIn("CHECK_FAIL", output, output[-7000:])
+        self.assertNotRegex(
+            output,
+            r"TypeError|ReferenceError|Binding loop|Cannot assign|Unable to assign",
+        )
+
+    def test_disabled_prewarm_exits_on_close(self):
+        output = self.run_host(
+            r"""
+    Timer {
+        interval: 50; running: true; repeat: true
+        onTriggered: {
+            if (!root.initialized || !Config.ready || !root.currentPageItem) return;
+            if (root.keepResident) { console.log("CHECK_FAIL resident by default"); Qt.quit(); return; }
+            console.log("DRIVER_PASS"); root.close();
+        }
+    }
+    Timer { interval: 6000; running: true; onTriggered: {
+        console.log("CHECK_FAIL close kept settings alive"); Qt.quit();
+    } }
+""",
+            fixture=True,
+            keep_resident=False,
+        )
+        self.assertIn("DRIVER_PASS", output, output[-7000:])
+        self.assertNotIn("CHECK_FAIL", output, output[-7000:])
 
     def test_real_pages_navigation_and_event_loop(self):
         output = self.run_host(r'''

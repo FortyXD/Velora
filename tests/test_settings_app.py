@@ -29,7 +29,7 @@ import Quickshell
 import Quickshell.Io
 ApplicationWindow {
     id: root
-    visible: Quickshell.env("QS_SETTINGS_PREWARM") !== "1"
+    visible: Quickshell.env("QS_SETTINGS_START_HIDDEN") !== "1"
     property int opens: 0
     property var request: []
     onClosing: event => { event.accepted = false; root.hide(); }
@@ -113,6 +113,27 @@ class LauncherUnitTests(unittest.TestCase):
                 self.assertEqual(app.launch(True, "", "", "", False), 0)
                 spawn.assert_called_once()
                 spawn.return_value.terminate.assert_not_called()
+
+    def test_declined_prewarm_returns_without_waiting_for_ipc(self):
+        with tempfile.TemporaryDirectory(
+            prefix="velora settings declined "
+        ) as directory:
+            with (
+                mock.patch.dict(
+                    os.environ, XDG_RUNTIME_DIR=directory, XDG_STATE_HOME=directory
+                ),
+                mock.patch.object(app, "ipc", return_value=False),
+                mock.patch.object(app.subprocess, "Popen") as spawn,
+            ):
+                spawn.return_value.poll.return_value = 0
+                self.assertEqual(app.launch(True, "", "", "", False), 0)
+                spawn.return_value.terminate.assert_not_called()
+                self.assertEqual(
+                    spawn.call_args.kwargs["env"]["QS_SETTINGS_PREWARM"], "1"
+                )
+                self.assertEqual(
+                    spawn.call_args.kwargs["env"]["QS_SETTINGS_START_HIDDEN"], "1"
+                )
 
 
 @unittest.skipUnless(shutil.which("gio"), "requires Gio desktop-entry support")

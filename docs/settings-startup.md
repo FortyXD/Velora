@@ -1,6 +1,6 @@
 # Resident settings
 
-Velora starts the settings host hidden five seconds after the main shell's configuration is ready. This pays Quickshell's QML import scan before the first normal settings request, without delaying desktop startup. Super+I, the desktop entry, update progress and shell deep links all use `scripts/settings-app` to show the same process over IPC.
+Enable **Advanced → Shell options → Prewarm settings** to start the settings host hidden five seconds after the main shell's configuration is ready. This is opt-in and disabled by default (`settings.prewarm: false` in `config.json`). This pays Quickshell's QML import scan before the first normal settings request, without delaying desktop startup. Super+I, the desktop entry, update progress and shell deep links all use `scripts/settings-app` to show the same process over IPC.
 
 The launcher is installed with the shell; it needs Python 3 and Quickshell, already required by Velora. From a checkout, use `dots/.config/quickshell/ii/scripts/settings-app` instead of the installed path below. Run it in a desktop session, not a container: it needs the session's Wayland and Quickshell runtime sockets.
 
@@ -8,7 +8,7 @@ The launcher is installed with the shell; it needs Python 3 and Quickshell, alre
 # Show the last selected page, or start the host if prewarm has not run.
 ~/.config/quickshell/ii/scripts/settings-app
 
-# Initialize imports and the window's object tree, without displaying it.
+# Initialize imports and the window's object tree, if prewarm is enabled.
 ~/.config/quickshell/ii/scripts/settings-app --prewarm
 
 # Navigate an existing window, including already constructed pages.
@@ -19,11 +19,11 @@ The launcher is installed with the shell; it needs Python 3 and Quickshell, alre
 
 `--page`, `--section`, `--search` and `--add-connection` also accept the existing `QS_SETTINGS_PAGE`, `QS_SETTINGS_SECTION`, `QS_SETTINGS_SEARCH` and `QS_AI_ADD_CONNECTION=1` environment defaults. These values are sent with each request, not stored in the resident host's environment. `--help` lists the options. Direct `qs -p .../settings.qml` remains useful for development, but bypasses launcher single-instance coordination and should not be used by production entry points.
 
-Closing the window hides it. Showing a minimized window restores it. The host survives a main-panel restart; if it crashes, the next launch request starts it again. A runtime file lock and Quickshell's duplicate prevention serialize concurrent cold requests. Startup and IPC waits are bounded; failures are reported to stderr and `$XDG_STATE_HOME/velora/settings.log` (default `~/.local/state/velora/settings.log`).
+With prewarm enabled, closing the window hides it. Showing a minimized window restores it. The resident host survives a main-panel restart; if it crashes, the next launch request starts it again. With prewarm disabled, closing settings exits its process and releases its memory. Disabling the preference while settings are hidden also stops the resident host; disabling it in the visible window takes effect on close. A delayed prewarm request that arrives after disabling the preference exits without retaining a host. A runtime file lock and Quickshell's duplicate prevention serialize concurrent cold requests. Startup and IPC waits are bounded; failures are reported to stderr and `$XDG_STATE_HOME/velora/settings.log` (default `~/.local/state/velora/settings.log`).
 
 ## Memory and page loading
 
-Hidden prewarm constructs no settings pages. Ordinary navigation constructs only the selected page, asynchronously; closing or minimizing suspends its active work. Previously visited pages remain cached for fast return.
+The optional hidden prewarm constructs no settings pages. Ordinary navigation constructs only the selected page, asynchronously; closing or minimizing suspends its active work. Previously visited pages remain cached for fast return.
 
 Full-text search is an explicit exception: it constructs the other pages to discover their controls, preserving search coverage. Search indexing is debounced and stops when search ends or the window is hidden. Search and visiting more pages can therefore increase resident memory. There is no automatic whole-app page warmup during prewarm or visible idle.
 

@@ -85,7 +85,7 @@ ShellRoot {
     // resident settings host; no page is constructed until it is opened.
     Timer {
         interval: 5000
-        running: Config.ready
+        running: Config.ready && Config.options.settings.prewarm
         onTriggered: Quickshell.execDetached([Quickshell.shellPath("scripts/settings-app"), "--prewarm"])
     }
 

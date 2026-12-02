@@ -239,6 +239,16 @@ ApplicationWindow {
     property int pageDirection: 1
     property bool initialized: false
     readonly property bool windowUsable: root.visible && root.visibility !== Window.Minimized
+    readonly property bool keepResident: Config.ready && Config.options.settings.prewarm
+    readonly property bool prewarmOnly: Quickshell.env("QS_SETTINGS_PREWARM") === "1"
+    readonly property bool startHidden: root.prewarmOnly || Quickshell.env("QS_SETTINGS_START_HIDDEN") === "1"
+    property bool hasBeenShown: false
+    onKeepResidentChanged: Qt.callLater(root.quitIfUnused)
+    onInitializedChanged: Qt.callLater(root.quitIfUnused)
+    function quitIfUnused() {
+        if (root.initialized && Config.ready && !root.keepResident && !root.visible
+                && (root.prewarmOnly || root.hasBeenShown)) Qt.quit();
+    }
     // Pages are built on navigation. Only an explicit search indexes the other pages;
     // navigation can take back the construction slot without synchronous incubation.
     property bool backgroundPreload: false
@@ -285,8 +295,13 @@ ApplicationWindow {
     }
     onWindowUsableChanged: {
         // Cancel incubation before the next frame can finish a hidden page.
-        if (!root.windowUsable) root.loadNextPage();
-        else Qt.callLater(root.loadNextPage);
+        if (!root.windowUsable) {
+            root.loadNextPage();
+            Qt.callLater(root.quitIfUnused);
+        } else {
+            root.hasBeenShown = true;
+            Qt.callLater(root.loadNextPage);
+        }
     }
     onSearchingChanged: {
         root.cancelNavigation();
@@ -366,7 +381,10 @@ ApplicationWindow {
 
     Connections {
         target: Config
-        function onReadyChanged() { Qt.callLater(root.loadNextPage); }
+        function onReadyChanged() {
+            Qt.callLater(root.loadNextPage);
+            Qt.callLater(root.quitIfUnused);
+        }
     }
 
     property var pendingNavigation: null
@@ -575,8 +593,12 @@ ApplicationWindow {
         function onRevealCancelled() { revealCheckTimer.stop() }
     }
 
-    visible: Quickshell.env("QS_SETTINGS_PREWARM") !== "1"
+    visible: !root.startHidden
     onClosing: close => {
+        if (!root.keepResident) {
+            Qt.quit();
+            return;
+        }
         close.accepted = false;
         root.hide();
         root.cancelNavigation();
