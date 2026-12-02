@@ -67,7 +67,7 @@ Singleton {
     }
 
     function openSettings() {
-        Quickshell.execDetached(["env", "QS_SETTINGS_PAGE=battery", "qs", "-p", Quickshell.shellPath("settings.qml")]);
+        Quickshell.execDetached(["env", "QS_SETTINGS_PAGE=battery", Quickshell.shellPath("scripts/settings-app")]);
     }
 
     // ---- Main shell only ----

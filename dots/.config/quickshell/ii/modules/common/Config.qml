@@ -145,6 +145,8 @@ Singleton {
 
             property string panelFamily: "velora"
 
+            property JsonObject settings: JsonObject { property bool prewarm: false }
+
             property JsonObject policies: JsonObject {
                 property int ai: 2 // 0: No | 1: Explicit cloud access | 2: Local (default)
                 property int weeb: 1 // 0: No | 1: Open | 2: Closet

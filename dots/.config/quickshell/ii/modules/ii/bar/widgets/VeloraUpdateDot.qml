@@ -9,7 +9,7 @@ RippleButton {
     implicitWidth: 20
     implicitHeight: 20
     Accessible.name: Translation.tr("Velora update available")
-    onClicked: Quickshell.execDetached(["env", "QS_SETTINGS_PAGE=updates", "qs", "-p", Quickshell.shellPath("settings.qml")])
+    onClicked: Quickshell.execDetached(["env", "QS_SETTINGS_PAGE=updates", Quickshell.shellPath("scripts/settings-app")])
     contentItem: Item {
         Rectangle { anchors.centerIn: parent; width: 8; height: 8; radius: 4; color: Appearance.colors.colPrimary }
     }

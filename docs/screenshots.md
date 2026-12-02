@@ -41,7 +41,7 @@ the normal Hyprland shortcut definitions so the tour's shortcut list is populate
 3. Open an individual settings page with:
 
    ```bash
-   QS_SETTINGS_PAGE=appearance qs -p dots/.config/quickshell/ii/settings.qml
+   dots/.config/quickshell/ii/scripts/settings-app --page appearance
    ```
 
    The setup assistant is `qs -p dots/.config/quickshell/ii/onboarding.qml`. Choose **Tiling** for window behavior. Start capturing only after its opening screen is visible, and stop before closing its final screen so the clip contains no bare desktop. Before recording the desktop tour, run `qs -c ii ipc call windowMode set tiling`, wait for the transition, and check that `qs -c ii ipc call windowMode get` returns `tiling`. Start the tour with `qs -c ii ipc call tour start`. Record the setup assistant in the demo profile because its choices change settings.

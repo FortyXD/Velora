@@ -42,6 +42,8 @@
   "Hover over an action to see its keys. Click the action and press a new shortcut.": "Наведите курсор на действие, чтобы увидеть его клавиши. Нажмите на название и введите новое сочетание.",
   "Loaded after general.lua · %1 changed": "Загружается после general.lua · Изменено параметров: %1",
   "Shell options": "Параметры оболочки",
+  "Prewarm settings": "Предварительно загружать настройки",
+  "Open settings faster by keeping a hidden process in memory (about 150–200 MiB). When off, closing settings releases its memory.": "Ускоряет открытие настроек, сохраняя скрытый процесс в памяти (около 150–200 МиБ). Если выключено, закрытие настроек освобождает память.",
   "Workspace panorama": "Панорама рабочих столов",
   "Drag or use the arrow keys to switch workspaces.": "Перетаскивайте панораму или нажимайте стрелки, чтобы переключать рабочие столы.",
   "Could not play this preview": "Не удалось воспроизвести видео",

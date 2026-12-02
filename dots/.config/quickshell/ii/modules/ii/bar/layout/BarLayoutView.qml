@@ -107,7 +107,7 @@ Item {
     }
 
     function openSettings(page) {
-        Quickshell.execDetached(["bash", "-c", `QS_SETTINGS_PAGE=${page} qs -p '${Quickshell.shellPath("settings.qml")}'`]);
+        Quickshell.execDetached([Quickshell.shellPath("scripts/settings-app"), "--page", page]);
     }
 
     function openMenu(zone, x, y) {

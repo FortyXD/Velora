@@ -239,17 +239,54 @@ ApplicationWindow {
     property int pageDirection: 1
     property bool initialized: false
     readonly property bool windowUsable: root.visible && root.visibility !== Window.Minimized
-    // A finite, event-driven warmup. Only one unfinished page owns the construction slot;
-    // navigation can take it back, but never forces synchronous incubation.
+    readonly property bool keepResident: Config.ready && Config.options.settings.prewarm
+    readonly property bool prewarmOnly: Quickshell.env("QS_SETTINGS_PREWARM") === "1"
+    readonly property bool startHidden: root.prewarmOnly || Quickshell.env("QS_SETTINGS_START_HIDDEN") === "1"
+    property bool hasBeenShown: false
+    onKeepResidentChanged: Qt.callLater(root.quitIfUnused)
+    onInitializedChanged: Qt.callLater(root.quitIfUnused)
+    function quitIfUnused() {
+        if (root.initialized && Config.ready && !root.keepResident && !root.visible
+                && (root.prewarmOnly || root.hasBeenShown)) Qt.quit();
+    }
+    // Pages are built on navigation. Only an explicit search indexes the other pages;
+    // navigation can take back the construction slot without synchronous incubation.
     property bool backgroundPreload: false
     property int settledPages: 0
     property Item loadingPage: null
-    readonly property bool preloading: root.settledPages < root.pages.length
+    readonly property bool preloading: root.searching && root.settledPages < root.pages.length
     readonly property bool searching: sidebar.searchText.trim().length > 0
     readonly property var currentPageData: root.pages[root.currentPage]
     // A page may be built after the initial navigation bindings have evaluated.
     property Item currentPageLoader: null
     readonly property Item currentPageItem: root.currentPageLoader?.item ?? null
+    property bool pendingAddConnection: false
+
+    // The launcher starts this host hidden and uses the same endpoint for every open.
+    IpcHandler {
+        target: "settings"
+        function ping(): void {}
+        function hide(): void { root.close(); }
+        function open(page: string, section: string, search: string, addConnection: bool): void {
+            root.openSettings(page, section, search, addConnection);
+        }
+    }
+    function openSettings(page, section, search, addConnection) {
+        root.cancelNavigation();
+        sidebar.searchText = "";
+        if (root.pageIndex(page) >= 0) root.openPage(page, section);
+        root.pendingAddConnection = addConnection && root.currentPageData.key === "ai";
+        if (search.length > 0) {
+            sidebar.searchText = search;
+            sidebar.focusSearch();
+        }
+        root.showNormal();
+        root.raise();
+        root.requestActivate();
+        Qt.callLater(root.applyPendingNavigation);
+        Qt.callLater(root.loadNextPage);
+    }
+
     onCurrentPageChanged: {
         root.cancelNavigation();
         currentPageLoader = pageRepeater.itemAt(root.currentPage);
@@ -258,12 +295,20 @@ ApplicationWindow {
     }
     onWindowUsableChanged: {
         // Cancel incubation before the next frame can finish a hidden page.
-        if (!root.windowUsable) root.loadNextPage();
-        else Qt.callLater(root.loadNextPage);
+        if (!root.windowUsable) {
+            root.loadNextPage();
+            Qt.callLater(root.quitIfUnused);
+        } else {
+            root.hasBeenShown = true;
+            Qt.callLater(root.loadNextPage);
+        }
     }
     onSearchingChanged: {
         root.cancelNavigation();
+        root.backgroundPreload = false;
+        warmupDelay.stop();
         if (root.searching) searchView.scheduleRefresh();
+        Qt.callLater(root.loadNextPage);
     }
 
     function loadNextPage() {
@@ -288,6 +333,15 @@ ApplicationWindow {
             }
             root.loadingPage = selected;
             selected.load();
+            return;
+        }
+        if (!root.searching) {
+            warmupDelay.stop();
+            if (root.loadingPage && root.loadingPage !== selected) {
+                const unfinished = root.loadingPage;
+                root.loadingPage = null;
+                unfinished.active = false;
+            }
             return;
         }
         if (root.loadingPage) return;
@@ -327,12 +381,16 @@ ApplicationWindow {
 
     Connections {
         target: Config
-        function onReadyChanged() { Qt.callLater(root.loadNextPage); }
+        function onReadyChanged() {
+            Qt.callLater(root.loadNextPage);
+            Qt.callLater(root.quitIfUnused);
+        }
     }
 
     property var pendingNavigation: null
     function cancelNavigation() {
         root.pendingNavigation = null;
+        root.pendingAddConnection = false;
         revealTimer.stop();
         revealTimer.pageIndex = -1;
         revealTimer.target = null;
@@ -340,6 +398,10 @@ ApplicationWindow {
         root.currentPageItem?.cancelReveal();
     }
     function applyPendingNavigation() {
+        if (root.pendingAddConnection && root.currentPageItem && root.currentPageData.key === "ai") {
+            root.pendingAddConnection = false;
+            root.currentPageItem.addConnection();
+        }
         const request = root.pendingNavigation;
         if (!request || request.pageIndex !== root.currentPage || !root.currentPageItem) return;
         root.pendingNavigation = null;
@@ -507,10 +569,11 @@ ApplicationWindow {
         interval: 32
         onTriggered: root.loadNextPage()
     }
-    Timer { // Starts the background building once the window has settled
+    Timer { // Index unvisited pages only when the user explicitly searches
         id: warmupDelay
         interval: 600
         onTriggered: {
+            if (!root.searching || !root.windowUsable) return;
             root.backgroundPreload = true;
             root.loadNextPage();
         }
@@ -530,8 +593,16 @@ ApplicationWindow {
         function onRevealCancelled() { revealCheckTimer.stop() }
     }
 
-    visible: true
-    onClosing: Qt.quit()
+    visible: !root.startHidden
+    onClosing: close => {
+        if (!root.keepResident) {
+            Qt.quit();
+            return;
+        }
+        close.accepted = false;
+        root.hide();
+        root.cancelNavigation();
+    }
     title: Translation.tr("Velora Settings")
 
     Component.onCompleted: {
@@ -547,6 +618,7 @@ ApplicationWindow {
             sidebar.focusSearch();
         }
         root.initialized = true;
+        root.pendingAddConnection = Quickshell.env("QS_AI_ADD_CONNECTION") === "1";
         Qt.callLater(root.loadNextPage);
     }
 
