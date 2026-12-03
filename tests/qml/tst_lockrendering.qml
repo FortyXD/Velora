@@ -75,8 +75,8 @@ Item {
             button.selected = true;
             tryVerify(() => icon.fill > 0 && icon.fill < 1);
             tryCompare(icon, "fill", 1);
-            compare(icon.font.variableAxes.FILL, 1);
-            compare(icon.font.variableAxes.opsz, 24);
+            compare(icon.font.features.salt, 10);
+            compare(Object.keys(icon.font.variableAxes).length, 0);
             button.selected = false;
             tryVerify(() => icon.fill > 0 && icon.fill < 1);
             tryCompare(icon, "fill", 0);
@@ -125,8 +125,8 @@ Item {
             compare(shape.rotation, stopped);
             const icon = find(button, child => child.text === "lock");
             compare(icon.iconSize, 40);
-            compare(icon.renderType, Text.CurveRendering);
-            compare(icon.font.variableAxes.opsz, 24);
+            compare(icon.renderType, Text.QtRendering);
+            compare(icon.font.family, "Velora Session Symbols");
         }
     }
 }

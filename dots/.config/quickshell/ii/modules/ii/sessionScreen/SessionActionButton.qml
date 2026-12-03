@@ -62,15 +62,11 @@ Item {
             }
         }
 
-        MaterialSymbol {
+        SessionActionSymbol {
             anchors.centerIn: parent
             horizontalAlignment: Text.AlignHCenter
             text: button.buttonIcon
             iconSize: 40
-            // Distance-field rendering corrupts overlapping variable-font contours.
-            renderType: Text.CurveRendering
-            // The lock's large optical master leaves a hairline at FILL=1 / wght=600.
-            font.variableAxes: ({ "FILL": truncatedFill, "opsz": button.buttonIcon === "lock" ? 24 : iconSize })
             fill: button.selected ? 1 : 0
             color: button.selected ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSecondaryContainer
             Behavior on color {

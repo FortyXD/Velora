@@ -21,12 +21,15 @@ def fixture(root):
         'StyledText': 'common/widgets', 'MaterialSymbol': 'common/widgets',
         'ClockText': 'ii/background/widgets/clock', 'DigitalClock': 'ii/background/widgets/clock',
         'LockClock': 'ii/lock', 'SessionActionButton': 'ii/sessionScreen',
-        'SessionActionShape': 'ii/sessionScreen',
+        'SessionActionShape': 'ii/sessionScreen', 'SessionActionSymbol': 'ii/sessionScreen',
     }.items():
         source = (MODULES / folder / f'{name}.qml').read_text()
         source = re.sub(r'^import qs[^\n]*\n', '', source, flags=re.M)
         source = source.replace('../../common/widgets/shapes/', 'shapes/')
         (root / f'{name}.qml').write_text('import "theme"\n' + source)
+    shutil.copytree(MODULES.parent / 'assets/fonts', root / 'fonts')
+    source = (root / 'SessionActionSymbol.qml').read_text()
+    (root / 'SessionActionSymbol.qml').write_text(source.replace('../../../assets/fonts/', 'fonts/'))
     # Inactive alternative only: these tests use the actual digital clock.
     (root / 'CookieClock.qml').write_text('import QtQuick\nItem {}\n')
     theme = root / 'theme'
@@ -69,7 +72,8 @@ class LockRenderingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='velora-lock-rendering-') as directory:
             root = Path(directory)
             fixture(root)
-            shutil.copy2(PROJECT / 'tests/qml/tst_lockrendering.qml', root)
+            for name in ('tst_lockrendering.qml', 'tst_sessionsymbols.qml'):
+                shutil.copy2(PROJECT / 'tests/qml' / name, root)
             for scale in ('1', '1.25', '1.666667', '2'):
                 with self.subTest(scale=scale):
                     result = subprocess.run([RUNNER, '-input', str(root), '-o', '-,txt'],
