@@ -4,6 +4,8 @@ import QtQuick
 import QtQuick.Layouts
 
 StyledText {
+    // Lock layouts scale this text, including the settled Minimal preset.
+    renderType: Text.QtRendering
     Layout.fillWidth: true
     font {
         family: Appearance.font.family.expressive
