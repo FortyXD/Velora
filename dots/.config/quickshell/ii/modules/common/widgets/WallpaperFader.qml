@@ -109,7 +109,12 @@ Item {
             Behavior on x { NumberAnimation { duration: root.duration; easing.type: Easing.OutCubic } }
             Behavior on y { NumberAnimation { duration: root.duration; easing.type: Easing.OutCubic } }
             source: path
-            sourceSize: Qt.size(Math.ceil(width * root.devicePixelRatio), Math.ceil(height * root.devicePixelRatio))
+            // Raster upscaling at decode time wastes memory and is filtered again on screen.
+            // Vector documents have no native pixel ceiling.
+            readonly property bool scalableSource: /^[^?#]*\.(svgz?|pdf)(?:[?#]|$)/i.test(path)
+            sourceSize: Qt.size(
+                Math.ceil(scalableSource ? width * root.devicePixelRatio : Math.min(imageWidth, width * root.devicePixelRatio)),
+                Math.ceil(scalableSource ? height * root.devicePixelRatio : Math.min(imageHeight, height * root.devicePixelRatio)))
             asynchronous: true
             cache: false
             smooth: true
