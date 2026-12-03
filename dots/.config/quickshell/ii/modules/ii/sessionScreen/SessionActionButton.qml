@@ -1,6 +1,7 @@
 import qs.modules.common
 import qs.modules.common.widgets
 import QtQuick
+import "../../common/widgets/shapes/material-shapes.js" as MaterialShapes
 
 /**
  * One of the big actions of the session screen: a round icon with its name below. While it's the
@@ -12,7 +13,7 @@ Item {
 
     property string buttonIcon
     property string buttonText
-    property var selectedShape: MaterialShape.Shape.Cookie9Sided
+    property var selectedShape: MaterialShapes.getCookie9Sided()
     property bool selected: false
     readonly property bool hovered: mouseArea.containsMouse
     readonly property real size: 104
@@ -44,16 +45,14 @@ Item {
             }
         }
 
-        MaterialShape {
-            id: shape
+        SessionActionShape {
             anchors.fill: parent
-            implicitSize: button.size
-            shape: button.selected ? button.selectedShape : MaterialShape.Shape.Circle
+            polygon: button.selectedShape
+            selected: button.selected
             color: button.selected ? Appearance.colors.colPrimary : Appearance.colors.colSecondaryContainer
             Behavior on color {
                 animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
             }
-            // Turns only while it has a shape to show turning; as a circle it can stop anywhere
             NumberAnimation on rotation {
                 running: button.selected && Appearance.animationSpeed > 0
                 from: 0
@@ -68,6 +67,10 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             text: button.buttonIcon
             iconSize: 40
+            // Distance-field rendering corrupts overlapping variable-font contours.
+            renderType: Text.CurveRendering
+            // The lock's large optical master leaves a hairline at FILL=1 / wght=600.
+            font.variableAxes: ({ "FILL": truncatedFill, "opsz": button.buttonIcon === "lock" ? 24 : iconSize })
             fill: button.selected ? 1 : 0
             color: button.selected ? Appearance.colors.colOnPrimary : Appearance.colors.colOnSecondaryContainer
             Behavior on color {
@@ -84,6 +87,7 @@ Item {
             topMargin: 16
         }
         text: button.buttonText
+        renderType: Text.QtRendering
         font.pixelSize: Appearance.font.pixelSize.normal
         font.weight: button.selected ? Font.DemiBold : Font.Normal
         color: button.selected ? Appearance.colors.colOnLayer0 : Appearance.colors.colSubtext
