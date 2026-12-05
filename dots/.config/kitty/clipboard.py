@@ -17,8 +17,9 @@ def copy_tmux_selection(client_pid, run=subprocess.run):
             pid, pane = line.split('\t', 1)
             if pid != str(client_pid):
                 continue
+            # A one-cell vi selection is active even when selection_present is 0.
             selected = run(['tmux', 'display-message', '-p', '-t', pane,
-                            '#{selection_present}'],
+                            '#{||:#{selection_present},#{selection_active}}'],
                            capture_output=True, text=True, timeout=.5, check=True)
             if selected.stdout.strip() == '1':
                 run(['tmux', 'send-keys', '-t', pane, '-X', 'copy-pipe-no-clear'],

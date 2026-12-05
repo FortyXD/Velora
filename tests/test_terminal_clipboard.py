@@ -29,8 +29,10 @@ class TerminalClipboardTests(unittest.TestCase):
         self.log = self.root / 'input'
         self.socket = str(self.root / 'socket')
         self.env = {**os.environ, 'HOME': str(self.root),
-                    'XDG_CONFIG_HOME': str(self.root), 'TERM': 'xterm-kitty'}
-        self.env.pop('TMUX', None)
+                    'XDG_CONFIG_HOME': str(self.root), 'TERM': 'xterm-kitty',
+                    'SHELL': '/bin/sh'}
+        for name in ('TMUX', 'ZDOTDIR', 'BASH_ENV', 'ENV'):
+            self.env.pop(name, None)
         fixture = self.root / 'fixture.py'
         fixture.write_text(
             'import os,signal,sys,tty\nfrom pathlib import Path\n'
@@ -46,7 +48,8 @@ class TerminalClipboardTests(unittest.TestCase):
         # Fake clipboard: no desktop clipboard reads/writes or helper builds.
         conf.write_text(CONFIG.read_text() + '\nset -g status off\n'
                         'set -s copy-command "cat >/dev/null"\n'
-                        'set -g set-clipboard off\n')
+                        'set -g set-clipboard off\n'
+                        'set -g default-shell /bin/sh\n')
         self.command('-f', str(conf), 'new-session', '-d', '-s', 'test',
                      'python3 ' + str(fixture) + ' ' + str(self.log))
         self.addCleanup(self.stop_server)
@@ -90,7 +93,7 @@ class TerminalClipboardTests(unittest.TestCase):
         lines = self.log.read_text().splitlines()
         return b''.join(bytes.fromhex(line) for line in lines if line != 'INT')
 
-    def test_one_ctrl_c_reaches_foreground_process_in_every_mode(self):
+    def test_one_ctrl_c_reaches_process_in_normal_copy_and_selection_states(self):
         for keys in ('emacs', 'vi'):
             for mode in ('normal', 'copy', 'selection'):
                 with self.subTest(keys=keys, mode=mode):
@@ -100,7 +103,7 @@ class TerminalClipboardTests(unittest.TestCase):
                     self.assertEqual(self.log.read_text(), 'INT\n')
                     self.assertEqual(self.command('display', '-p', '#{pane_in_mode}'), '0')
 
-    def test_paste_preserves_both_brackets_and_literal_contents_in_every_mode(self):
+    def test_paste_preserves_brackets_in_normal_copy_and_selection_states(self):
         # Includes a tmux prefix and newline: neither may execute a tmux binding.
         payload = 'Привет\n'.encode() + b'\x02c'
         paste = b'\x1b[200~' + payload + b'\x1b[201~'
@@ -133,6 +136,41 @@ class TerminalClipboardTests(unittest.TestCase):
         self.drain()
         self.assertEqual(self.input(), b'\x1b[200~hello\x1b[201~')
 
+    def test_copy_kitten_can_recopy_single_character_selection(self):
+        self.reset('copy', 'vi')
+        self.command('send-keys', '-X', 'history-top')
+        self.command('send-keys', '-X', 'start-of-line')
+        self.command('send-keys', '-X', 'begin-selection')
+        self.assertEqual(self.command('display', '-p', '#{selection_present}'), '0')
+        self.assertEqual(self.command('display', '-p', '#{selection_active}'), '1')
+        handler = types.ModuleType('kittens.tui.handler')
+        handler.result_handler = lambda **kwargs: lambda func: func
+        with patch.dict(sys.modules, {'kittens.tui.handler': handler}):
+            kitten = runpy.run_path(str(PROJECT / 'dots/.config/kitty/clipboard.py'))
+
+        def run(args, **kwargs):
+            return subprocess.run([args[0], '-S', self.socket, *args[1:]],
+                                  env=self.env, **kwargs)
+
+        for _ in range(2):
+            self.command('set-buffer', 'unrelated stale buffer')
+            kitten['copy_tmux_selection'](self.client.pid, run=run)
+            self.assertEqual(self.command('show-buffer'), 'S')
+
+    def test_ctrl_c_in_search_prompt_only_cancels_search(self):
+        for keys, search in (('vi', b'/'), ('emacs', b'\x12')):
+            with self.subTest(keys=keys):
+                self.reset('copy', keys)
+                os.write(self.master, search)
+                self.drain()
+                os.write(self.master, b'\x03')
+                self.drain()
+                self.assertEqual(self.log.read_text(), '')
+                self.assertEqual(self.command('display', '-p', '#{pane_in_mode}'), '1')
+                os.write(self.master, b'\x03')
+                self.drain()
+                self.assertEqual(self.log.read_text(), 'INT\n')
+
     def test_escape_only_cancels_selection_without_interrupting(self):
         self.reset('selection')
         os.write(self.master, b'\x1b')
@@ -153,7 +191,7 @@ class KittyClipboardTests(unittest.TestCase):
         self.kitten['copy_tmux_selection'](222, run=run)
         self.assertEqual(run.call_args_list[-1].args[0],
                          ['tmux', 'send-keys', '-t', '%2', '-X', 'copy-pipe-no-clear'])
-        self.assertEqual(run.call_args_list[1].args[0][-3:], ['-t', '%2', '#{selection_present}'])
+        self.assertEqual(run.call_args_list[1].args[0][-3:], ['-t', '%2', '#{||:#{selection_present},#{selection_active}}'])
 
     def test_copy_without_local_client_or_selection_does_not_copy_stale_buffer(self):
         for clients, selection, count in [('111\t%1\n', '1\n', 1), ('222\t%2\n', '0\n', 2)]:

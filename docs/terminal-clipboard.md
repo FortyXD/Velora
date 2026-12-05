@@ -9,6 +9,9 @@ and tmux copy-mode selection (ordinary mouse drag with `mouse on`).
 - **Ctrl+C** is forwarded to the foreground application. From tmux copy mode it
   first cancels the mode and then forwards Ctrl+C in the same press. In a normal
   terminal this requests SIGINT, not SIGKILL; applications may handle or ignore it.
+  **Exception:** an open tmux command/search prompt owns keyboard input. Ctrl+C
+  dismisses that prompt first; press it again to exit copy mode and interrupt.
+  Pasting while a tmux prompt is open is prompt input, not pane input.
 - **Ctrl+Shift+C** copies Kitty's native selection, or, if absent, the active
   selection in the local tmux client belonging to this Kitty window. It never
   falls back to a different client or a stale tmux buffer. Mouse selection still
@@ -59,5 +62,7 @@ python3 -m unittest discover -s tests -p test_terminal_clipboard.py -v
 
 Tests check one-press SIGINT in normal/copy/selection states with emacs and vi
 bindings, exact paste bytes including Unicode, newline and a tmux prefix, real
-mouse selection, Escape, first-key forwarding and correct clipboard-client routing.
-They do not inject input into existing user panes or overwrite the desktop clipboard.
+mouse selection, single-character recopying, Escape, first-key forwarding, search
+prompt cancellation and correct clipboard-client routing. The fixture uses
+`/bin/sh` with shell-startup overrides removed from its environment.
+Tests do not inject input into existing user panes or overwrite the desktop clipboard.
