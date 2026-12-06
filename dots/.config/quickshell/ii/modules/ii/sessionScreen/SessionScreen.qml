@@ -3,6 +3,7 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 import qs.modules.common.functions
+import "../../common/widgets/shapes/material-shapes.js" as MaterialShapes
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Layouts
@@ -23,11 +24,11 @@ Scope {
 
     // The first `mainCount` get a big button with a shape of their own, the rest a small one below
     readonly property var actions: [
-        { "icon": "lock", "text": Translation.tr("Lock"), "shape": MaterialShape.Shape.Cookie9Sided, "run": () => Session.lock() },
-        { "icon": "dark_mode", "text": Translation.tr("Sleep"), "shape": MaterialShape.Shape.Clover4Leaf, "run": () => Session.suspend() },
-        { "icon": "logout", "text": Translation.tr("Logout"), "shape": MaterialShape.Shape.Pentagon, "run": () => Session.logout() },
-        { "icon": "restart_alt", "text": Translation.tr("Reboot"), "shape": MaterialShape.Shape.Cookie12Sided, "run": () => Session.reboot() },
-        { "icon": "power_settings_new", "text": Translation.tr("Shutdown"), "shape": MaterialShape.Shape.SoftBurst, "run": () => Session.poweroff() },
+        { "icon": "lock", "text": Translation.tr("Lock"), "shape": MaterialShapes.getCookie9Sided(), "run": () => Session.lock() },
+        { "icon": "dark_mode", "text": Translation.tr("Sleep"), "shape": MaterialShapes.getClover4Leaf(), "run": () => Session.suspend() },
+        { "icon": "logout", "text": Translation.tr("Logout"), "shape": MaterialShapes.getPentagon(), "run": () => Session.logout() },
+        { "icon": "restart_alt", "text": Translation.tr("Reboot"), "shape": MaterialShapes.getCookie12Sided(), "run": () => Session.reboot() },
+        { "icon": "power_settings_new", "text": Translation.tr("Shutdown"), "shape": MaterialShapes.getSoftBurst(), "run": () => Session.poweroff() },
         { "icon": "downloading", "text": Translation.tr("Hibernate"), "run": () => Session.hibernate() },
         { "icon": "browse_activity", "text": Translation.tr("Task Manager"), "run": () => Session.launchTaskManager() },
         { "icon": "settings_applications", "text": Translation.tr("Reboot to firmware settings"), "run": () => Session.rebootToFirmware() },

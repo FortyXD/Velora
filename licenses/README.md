@@ -39,6 +39,7 @@ The following components carry their own notices:
 | Lens inference runtime | [ONNX Runtime](https://github.com/microsoft/onnxruntime), Microsoft | MIT; installed into the optional private Python environment |
 | Icon helpers, directory icons, brightness and network services | [caelestia-dots/shell](https://github.com/caelestia-dots/shell) | GPLv3. See the notices in `Icons.qml`, `DirectoryIcon.qml`, `Brightness.qml` and `Network.qml`. |
 | Levenshtein search helpers | [koeqaife/hyprland-material-you](https://github.com/koeqaife/hyprland-material-you) | GPLv3; notice in `levendist.js` |
+| Session-menu icon states (modified subset) | Google Material Symbols Rounded | Apache-2.0; [source, modifications and reproduction](../dots/.config/quickshell/ii/assets/fonts/NOTICE.md), [license](../dots/.config/quickshell/ii/assets/fonts/LICENSE) |
 | Rounded polygon shapes submodule | [end-4/rounded-polygon-qmljs](https://github.com/end-4/rounded-polygon-qmljs) | Apache-2.0; submodule `LICENSE` |
 | Ollama model detection script | strikeoncmputrz/LLM_Scripts | Apache-2.0; `dots/.config/hypr/hyprland/scripts/ai/license_show-loaded-ollama-models.txt` |
 | Modified Fluent-style start, search and task view icons | Joshua Oghenekaro Okwe | CC BY 4.0; [asset notice](../dots/.config/quickshell/ii/assets/icons/fluent/README.md) |

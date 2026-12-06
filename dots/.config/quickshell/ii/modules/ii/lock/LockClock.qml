@@ -35,6 +35,7 @@ Item {
             active: root.clockStyle !== "cookie"
             visible: active
             sourceComponent: DigitalClock {
+                textRenderType: Text.QtRendering
                 colText: root.colText
             }
         }
@@ -55,6 +56,7 @@ Item {
                 MaterialSymbol {
                     anchors.verticalCenter: parent.verticalCenter
                     text: "lock"
+                    renderType: Text.QtRendering
                     iconSize: Appearance.font.pixelSize.huge
                     color: lockedRow.textColor
                     style: Text.Raised

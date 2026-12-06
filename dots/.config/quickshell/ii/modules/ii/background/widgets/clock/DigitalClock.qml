@@ -8,6 +8,7 @@ import QtQuick.Layouts
 ColumnLayout {
     id: clockColumn
     property real fontScale: 1
+    property int textRenderType: Text.CurveRendering
     spacing: Math.round(4 * fontScale)
 
     property var options: Config.options.background.widgets.clock
@@ -17,6 +18,7 @@ ColumnLayout {
 
     // Time
     ClockText {
+        renderType: clockColumn.textRenderType
         id: timeTextTop
         animateChange: clockColumn.options.digital.animateChange
         text: clockColumn.isVertical ? DateTime.time.split(":")[0].padStart(2, "0") : DateTime.time
@@ -39,6 +41,7 @@ ColumnLayout {
         active: clockColumn.isVertical
         visible: active
         sourceComponent: ClockText {
+            renderType: clockColumn.textRenderType
             id: timeTextBottom
             animateChange: clockColumn.options.digital.animateChange
             text: DateTime.time.split(":")[1].split(" ")[0].padStart(2, "0")
@@ -55,6 +58,7 @@ ColumnLayout {
 
     // Date
     ClockText {
+        renderType: clockColumn.textRenderType
         visible: clockColumn.options.digital.showDate
         animateChange: clockColumn.options.digital.animateChange
         Layout.topMargin: Math.round(-20 * clockColumn.fontScale)
@@ -67,6 +71,7 @@ ColumnLayout {
 
     // Quote
     ClockText {
+        renderType: clockColumn.textRenderType
         visible: clockColumn.options.quote.enable && clockColumn.options.quote.text.length > 0
         font.pixelSize: Math.round(Appearance.font.pixelSize.normal * clockColumn.fontScale)
         text: clockColumn.options.quote.text
