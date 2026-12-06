@@ -29,6 +29,8 @@ if [[ -d /opt/anaconda ]]; then
   export CONDA_PROMPT_MODIFIER='(base) '
   export CONDA_SHLVL=1
   path=(/opt/anaconda/bin /opt/anaconda/condabin $path)
+  # Let Conda's ncurses find Kitty and tmux in the system terminfo database.
+  export TERMINFO_DIRS="${TERMINFO_DIRS:-/usr/share/terminfo:/opt/anaconda/share/terminfo}"
 
   __conda_lazy_load() {
     unfunction conda 2>/dev/null || true

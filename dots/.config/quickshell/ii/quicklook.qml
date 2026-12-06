@@ -1,4 +1,5 @@
 //@ pragma UseQApplication
+//@ pragma AppId org.velora.FilePreview
 //@ pragma Env QS_NO_RELOAD_POPUP=1
 //@ pragma Env QT_QUICK_CONTROLS_STYLE=Basic
 import QtQuick
@@ -8,6 +9,7 @@ import QtQuick.Window
 import QtMultimedia
 import Quickshell
 import Quickshell.Io
+import qs.services
 
 ApplicationWindow {
     id: root
@@ -31,7 +33,7 @@ ApplicationWindow {
     palette.text: "#f7ddd2"
     palette.button: "#54362a"
     palette.buttonText: "#f7ddd2"
-    title: "Velora Quick Look — " + (info.name ?? "")
+    title: Translation.tr("File Preview") + (info.name ? " — " + info.name : "")
     property var paths: JSON.parse(Quickshell.env("VELORA_PREVIEW_PATHS") || "[]")
     property int current: 0
     property int page: 1
@@ -40,6 +42,8 @@ ApplicationWindow {
     property bool busy: false
     readonly property bool typing: activeFocusItem && activeFocusItem.cursorPosition !== undefined && !activeFocusItem.readOnly
     readonly property string currentPath: paths[current] ?? ""
+    // Ask the helper to decode the current selection into the directory whose lifetime the preview
+    // command owns.
     function load() {
         requestId++;
         player.stop(); player.source = "";
@@ -89,7 +93,7 @@ ApplicationWindow {
         anchors.fill: parent; anchors.margins: 18; spacing: 12
         RowLayout {
             Layout.fillWidth: true
-            Label { text: root.info.name ?? qsTr("Quick Look"); font.pixelSize: 18; elide: Text.ElideMiddle; Layout.fillWidth: true }
+            Label { text: root.info.name ?? Translation.tr("File Preview"); font.pixelSize: 18; elide: Text.ElideMiddle; Layout.fillWidth: true }
             Label { text: (root.current + 1) + " / " + root.paths.length; visible: root.paths.length > 1 }
             PreviewButton { text: qsTr("Open"); onClicked: root.openFile() }
         }

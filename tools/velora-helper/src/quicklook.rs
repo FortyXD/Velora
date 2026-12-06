@@ -1,4 +1,4 @@
-//! Metadata and bounded local decoding for the standalone Quick Look window.
+//! Metadata and bounded local decoding for the standalone File Preview window.
 use crate::{
     apps::file_uri,
     args::Args,
@@ -160,7 +160,7 @@ async fn inspect(info: &mut Value, path: &Path, dir: &Path, page: u32, request: 
         };
         ensure!(
             u64::from(w) * u64::from(h) <= 32_000_000,
-            "Image is too large for Quick Look"
+            "Image is too large for File Preview"
         );
         info["width"] = json!(w);
         info["height"] = json!(h);

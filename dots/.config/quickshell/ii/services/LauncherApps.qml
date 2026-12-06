@@ -4,6 +4,8 @@ import qs.modules.common
 import QtQuick
 import Quickshell
 
+// Keep launcher pin order in the shell configuration so the menu and its editing controls see the
+// same list.
 Singleton {
     id: root
 
@@ -11,12 +13,17 @@ Singleton {
         return Config.options.launcher.pinnedApps.indexOf(appId) !== -1;
     }
 
-    function togglePin(appId) {
-        if (root.isPinned(appId)) {
-            Config.options.launcher.pinnedApps = Config.options.launcher.pinnedApps.filter(id => id !== appId)
-        } else {
-            Config.options.launcher.pinnedApps = Config.options.launcher.pinnedApps.concat([appId])
+    function setPinned(appId, pinned) {
+        if (typeof appId !== "string" || !appId || typeof pinned !== "boolean") return false;
+        if (root.isPinned(appId) !== pinned) {
+            const apps = Config.options.launcher.pinnedApps;
+            Config.options.launcher.pinnedApps = pinned ? apps.concat([appId]) : apps.filter(id => id !== appId);
         }
+        return true;
+    }
+
+    function togglePin(appId) {
+        root.setPinned(appId, !root.isPinned(appId));
     }
 
     function moveToFront(appId) {

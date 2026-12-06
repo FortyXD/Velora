@@ -102,6 +102,22 @@ class TerminalPaletteTests(unittest.TestCase):
         self.assertEqual([automatic[k] for k in ("cursor", "background", "foreground", "color1")],
                          ["#abcd12", "#111122", "#bbbbcc", "#012233"])
 
+    @unittest.skipUnless(shutil.which("tmux"), "needs tmux")
+    def test_tmux_selection_preserves_literal_theme_colors(self):
+        env = dict(os.environ, HOME=str(self.home), XDG_STATE_HOME=str(self.state))
+        env.pop("TMUX", None)
+        tmux = ["tmux", "-S", str(self.home / "socket")]
+        subprocess.run([*tmux, "-f", str(DOTS / "tmux/velora-theme.conf"), "new-session", "-d", "sleep 30"],
+                       env=env, check=True)
+        self.addCleanup(subprocess.run, [*tmux, "kill-server"], env=env, stderr=subprocess.DEVNULL)
+        if not subprocess.check_output([*tmux, "show-options", "-gqv", "copy-mode-selection-style"], env=env).strip():
+            self.skipTest("this tmux uses mode-style directly for selections")
+        for style in ("fg=#552000,bg=#FFB691", "bg=default,fg=default,reverse"):
+            subprocess.run([*tmux, "set-option", "-g", "mode-style", style], env=env, check=True)
+            resolved = subprocess.check_output([*tmux, "display-message", "-p", "#{E:copy-mode-selection-style}"],
+                                               env=env, text=True)
+            self.assertEqual(resolved.strip(), style)
+
     @unittest.skipUnless(all(shutil.which(name) for name in ("btop", "tmux", "matugen")), "needs terminal apps and Matugen")
     def test_open_btop_and_tmux_follow_two_wallpapers(self):
         from PIL import Image

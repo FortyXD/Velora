@@ -117,7 +117,7 @@ const SEED_WEBMAIL: &str = "gmail";
 // Apps a fresh setup starts with: the first one installed wins. Only roles still without an app.
 const SEED: &[(&str, &[&str])] = &[
     ("browser", &["brave-browser.desktop", "firefox.desktop", "chromium.desktop", "org.gnome.Epiphany.desktop"]),
-    ("files", &["org.kde.dolphin.desktop"]),
+    ("files", &["org.kde.dolphin.desktop", "org.gnome.Nautilus.desktop"]),
     ("text", &["org.kde.kate.desktop", "org.gnome.TextEditor.desktop", "org.kde.kwrite.desktop"]),
     ("images", &["org.gnome.Loupe.desktop", "org.kde.gwenview.desktop", "imv.desktop"]),
     ("video", &["mpv.desktop", "org.gnome.Showtime.desktop", "vlc.desktop", "org.kde.haruna.desktop"]),
@@ -1345,31 +1345,48 @@ fn write_own_entries() -> Result<bool> {
     mail.extend(lines(&["MimeType=x-scheme-handler/mailto;", "NoDisplay=true", "Terminal=false"]));
     changed |= write_if_changed(&user_apps().join(WEBMAIL_ID), &desktop_entry(&mail))?;
 
-    if which("dolphin").is_some() {
+    let has_dolphin = which("dolphin").is_some();
+    let archive_app = user_apps().join(ARCHIVE_ID);
+    let manage_archive = !user_app_override(&archive_app)?;
+    if manage_archive && has_dolphin {
         let mut archive = lines(&["Type=Application", "Name=Dolphin", "GenericName=Opens archives as folders",
             "GenericName[ru]=Открывает архивы как папки", "Icon=org.kde.dolphin"]);
         archive.push(format!("Exec={command} open-archive %U"));
         let types: Vec<&str> = ARCHIVE_PROTOCOLS.iter().map(|(mime, _)| *mime).collect();
         archive.push(format!("MimeType={};", types.join(";")));
         archive.extend(lines(&["NoDisplay=true", "Terminal=false"]));
-        changed |= write_if_changed(&user_apps().join(ARCHIVE_ID), &desktop_entry(&archive))?;
+        changed |= write_if_changed(&archive_app, &desktop_entry(&archive))?;
+    } else if manage_archive && archive_app.is_file() {
+        fs::remove_file(archive_app)?;
+        changed = true;
     }
     for id in HIDDEN_APPS {
-        changed |= hide_app(id)?;
+        changed |= hide_app(id, has_dolphin)?;
     }
     Ok(changed)
 }
 
-/// A copy of the system entry that stays out of menus and doesn't claim any file types.
-fn hide_app(id: &str) -> Result<bool> {
-    let target = user_apps().join(id);
-    if target.is_file() {
-        let current = String::from_utf8_lossy(&fs::read(&target)?).into_owned();
-        if !current.starts_with(GENERATED_MARK) && !current.starts_with(OLD_GENERATED_MARK) {
-            return Ok(false); // The user's own override wins
-        }
+fn user_app_override(path: &Path) -> Result<bool> {
+    if path.is_symlink() {
+        return Ok(true);
     }
-    let Some(source) = data_dirs().into_iter().map(|base| base.join("applications").join(id)).find(|path| path.is_file()) else {
+    if !path.is_file() {
+        return Ok(false);
+    }
+    let bytes = fs::read(path)?;
+    Ok(!bytes.starts_with(GENERATED_MARK.as_bytes()) && !bytes.starts_with(OLD_GENERATED_MARK.as_bytes()))
+}
+
+/// Shadow a system entry while Dolphin is available, preserving user-written overrides.
+fn hide_app(id: &str, hide: bool) -> Result<bool> {
+    let target = user_apps().join(id);
+    if user_app_override(&target)? {
+        return Ok(false);
+    }
+    let source = data_dirs().into_iter().map(|base| base.join("applications").join(id))
+        .find(|path| path.is_file());
+    let source = source.filter(|_| hide);
+    let Some(source) = source else {
         if target.is_file() {
             fs::remove_file(&target)?;
             return Ok(true);

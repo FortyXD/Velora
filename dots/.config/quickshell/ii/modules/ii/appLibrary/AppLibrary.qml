@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import "."
 import qs
 import qs.services
 import qs.modules.common
@@ -8,6 +9,7 @@ import qs.modules.common.functions
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Layouts
+import QtQuick.Templates as T
 import QtQuick.Window
 import Quickshell
 import Quickshell.Io
@@ -85,6 +87,7 @@ Scope {
     // Built once and kept: building seventy icons in the middle of a swipe made it stutter
     PanelWindow {
         id: window
+        Binding { target: TouchpadGestures.library; property: "frameWindow"; value: window.contentItem.Window.window }
         visible: root.showing
         screen: root.screen ?? Quickshell.screens[0]
         color: "transparent"
@@ -110,29 +113,37 @@ Scope {
             return categories.length === 0 || window.query.length > 0 ? list
                 : list.filter(entry => (entry.categories ?? []).some(category => categories.includes(category)));
         }
-        onAppsChanged: pages.currentIndex = 0
+        onAppsChanged: if (pager) pager.goTo(0, false)
 
-        // The desktop as it was, blurred more the further the library is out
+        // Capture once, then fade in the cached, half-resolution blur with the gesture.
         function capture() {
             backdrop.captureFrame();
         }
         ScreencopyView {
             id: backdrop
-            anchors.fill: parent
+            width: blurredBackdrop.width
+            height: blurredBackdrop.height
             captureSource: window.screen
             live: false
             visible: false
         }
         MultiEffect {
-            anchors.fill: parent
+            id: blurredBackdrop
+            width: Math.ceil(parent.width / 2)
+            height: Math.ceil(parent.height / 2)
+            transformOrigin: Item.TopLeft
+            scale: 2
             source: backdrop
             visible: backdrop.hasContent
             opacity: window.shown
+            layer.enabled: true
+            layer.smooth: true
+            autoPaddingEnabled: false
             blurEnabled: true
-            blurMax: 64
-            blur: window.shown
-            brightness: -0.18 * window.shown
-            saturation: -0.15 * window.shown
+            blurMax: 32
+            blur: 1
+            brightness: -0.18
+            saturation: -0.15
         }
         Rectangle {
             anchors.fill: parent
@@ -144,12 +155,13 @@ Scope {
         MouseArea {
             anchors.fill: parent
             onClicked: GlobalStates.appLibraryOpen = false
-            onWheel: wheel => pages.flip(wheel.angleDelta.y < 0 || wheel.angleDelta.x < 0 ? 1 : -1)
         }
 
         Item {
             id: content
-            anchors.fill: parent
+            // A hidden layer has no configured size yet. Lay out its first page before it maps.
+            width: window.screen?.width ?? window.width
+            height: window.screen?.height ?? window.height
             opacity: window.shown
             scale: TouchpadGestures.library.scale
             transform: Translate {
@@ -164,9 +176,9 @@ Scope {
                 } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                     if (window.apps.length > 0) root.launch(window.apps[0]);
                 } else if (event.key === Qt.Key_PageDown || (event.key === Qt.Key_Right && search.text.length === 0)) {
-                    pages.flip(1);
+                    pager.flip(1);
                 } else if (event.key === Qt.Key_PageUp || (event.key === Qt.Key_Left && search.text.length === 0)) {
-                    pages.flip(-1);
+                    pager.flip(-1);
                 } else if (event.text.length > 0 && !search.activeFocus) {
                     search.forceActiveFocus();
                     search.text += event.text;
@@ -178,13 +190,13 @@ Scope {
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.topMargin: Math.round(window.height * 0.07)
-                anchors.bottomMargin: Math.round(window.height * 0.05)
+                anchors.topMargin: Math.round(content.height * 0.07)
+                anchors.bottomMargin: Math.round(content.height * 0.05)
                 spacing: 18
 
                 Rectangle {
                     Layout.alignment: Qt.AlignHCenter
-                    implicitWidth: Math.min(520, window.width * 0.5)
+                    implicitWidth: Math.min(520, content.width * 0.5)
                     implicitHeight: 46
                     radius: height / 2
                     color: Appearance.colors.colLayer1
@@ -263,21 +275,18 @@ Scope {
                     id: pages
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    Layout.leftMargin: window.width * 0.08
-                    Layout.rightMargin: window.width * 0.08
+                    Layout.leftMargin: content.width * 0.08
+                    Layout.rightMargin: content.width * 0.08
                     orientation: ListView.Horizontal
                     snapMode: ListView.SnapOneItem
-                    highlightRangeMode: ListView.StrictlyEnforceRange
-                    highlightMoveDuration: Appearance.scaledDuration(320)
+                    interactive: !pager.tracking
+                    currentIndex: -1
                     boundsBehavior: Flickable.StopAtBounds
                     clip: true
                     readonly property real cell: 128
                     readonly property int columns: Math.max(1, Math.floor(width / cell))
                     readonly property int rows: Math.max(1, Math.floor(height / (cell + 8)))
                     readonly property int perPage: columns * rows
-                    function flip(delta) {
-                        pages.currentIndex = Math.max(0, Math.min(pages.count - 1, pages.currentIndex + delta));
-                    }
                     model: Math.max(1, Math.ceil(window.apps.length / perPage))
 
                     delegate: Item {
@@ -297,14 +306,24 @@ Scope {
                                     width: pages.cell
                                     height: pages.cell + 8
 
-                                    RippleButton {
+                                    T.AbstractButton {
                                         id: tileButton
                                         anchors.fill: parent
                                         anchors.margins: 4
-                                        buttonRadius: Appearance.rounding.normal
-                                        colBackground: "transparent"
+                                        hoverEnabled: true
+                                        text: tile.modelData.name
+                                        background: Rectangle {
+                                            radius: Appearance.rounding.normal
+                                            color: tileButton.down ? Appearance.colors.colLayer1Active
+                                                : tileButton.hovered || tileButton.visualFocus ? Appearance.colors.colLayer1Hover : "transparent"
+                                        }
+                                        HoverHandler { cursorShape: Qt.PointingHandCursor }
                                         onClicked: root.launch(tile.modelData)
-                                        altAction: () => {
+                                        TapHandler {
+                                            acceptedButtons: Qt.RightButton
+                                            onTapped: tileButton.openMenu()
+                                        }
+                                        function openMenu() {
                                             const appId = tile.modelData.id;
                                             const point = tileButton.mapToItem(null, tileButton.width / 2, tileButton.height / 2);
                                             tileMenu.openAt(tileButton.QsWindow.window, point.x, point.y, [
@@ -315,25 +334,26 @@ Scope {
                                         }
                                         contentItem: ColumnLayout {
                                             spacing: 8
-                                            Image {
+                                            AppIcon {
                                                 Layout.alignment: Qt.AlignHCenter
                                                 Layout.topMargin: 10
                                                 Layout.preferredWidth: 64
                                                 Layout.preferredHeight: 64
-                                                source: Quickshell.iconPath(tile.modelData.icon, "application-x-executable")
-                                                sourceSize.width: 64 * Screen.devicePixelRatio
-                                                sourceSize.height: 64 * Screen.devicePixelRatio
-                                                fillMode: Image.PreserveAspectFit
-                                                asynchronous: true
+                                                icon: tile.modelData.icon
+                                                desktopId: tile.modelData.id
                                             }
-                                            StyledText {
+                                            Text {
                                                 Layout.fillWidth: true
                                                 Layout.leftMargin: 6
                                                 Layout.rightMargin: 6
-                                                text: tile.modelData.name
+                                                text: tileButton.text
+                                                renderType: Text.NativeRendering
+                                                verticalAlignment: Text.AlignVCenter
                                                 horizontalAlignment: Text.AlignHCenter
                                                 elide: Text.ElideRight
                                                 color: Appearance.colors.colOnLayer0
+                                                font.family: Appearance.font.family.main
+                                                font.variableAxes: Appearance.font.variableAxes.main
                                                 font.pixelSize: Appearance.font.pixelSize.small
                                             }
                                         }
@@ -353,21 +373,28 @@ Scope {
                         model: pages.count
                         delegate: Rectangle {
                             required property int index
-                            width: index === pages.currentIndex ? 22 : 8
+                            width: index === pager.currentPage ? 22 : 8
                             height: 8
                             radius: 4
-                            color: index === pages.currentIndex ? Appearance.colors.colPrimary : Appearance.colors.colOutlineVariant
+                            color: index === pager.currentPage ? Appearance.colors.colPrimary : Appearance.colors.colOutlineVariant
                             Behavior on width {
                                 animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
                             }
                             MouseArea {
                                 anchors.fill: parent
-                                onClicked: pages.currentIndex = parent.index
+                                onClicked: pager.goTo(parent.index)
                             }
                         }
                     }
                 }
             }
+        }
+        PageScrollArea {
+            id: pager
+            anchors.fill: parent
+            enabled: GlobalStates.appLibraryOpen
+            view: pages
+            settleDuration: Appearance.scaledDuration(220)
         }
         ContextMenuPopup {
             id: tileMenu
