@@ -74,7 +74,7 @@ Rectangle {
             RippleButtonWithIcon {
                 objectName: "addAiConnection"
                 materialIcon: "add"; mainText: Translation.tr("Add")
-                onClicked: { root.closed(); Quickshell.execDetached(["env", "QS_SETTINGS_PAGE=ai", "QS_AI_ADD_CONNECTION=1", "QS_SETTINGS_SECTION=aiConnectionEditor", "QS_SETTINGS_SEARCH=", "qs", "-p", Quickshell.shellPath("settings.qml")]); }
+                onClicked: { root.closed(); Quickshell.execDetached(["env", "QS_SETTINGS_PAGE=ai", "QS_AI_ADD_CONNECTION=1", "QS_SETTINGS_SECTION=aiConnectionEditor", "QS_SETTINGS_SEARCH=", Quickshell.shellPath("scripts/settings-app")]); }
             }
         }
 

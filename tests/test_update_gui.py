@@ -29,6 +29,18 @@ class GuiUpdateTests(IsolatedTest):
         self.assertEqual(gui.status()['exit_code'], 7)
         self.assertIn('log_error', gui.status())
 
+    def test_progress_opens_updates_in_the_resident_settings_host(self):
+        config = self.base / "config with spaces"
+        with patch.dict(os.environ, XDG_CONFIG_HOME=str(config)), patch.object(
+            gui.subprocess, "Popen"
+        ) as spawn:
+            gui.show_progress()
+        self.assertEqual(
+            spawn.call_args.args[0],
+            [str(config / "quickshell/ii/scripts/settings-app"), "--page", "updates"],
+        )
+        self.assertTrue(spawn.call_args.kwargs["start_new_session"])
+
     def test_worker_records_progress_and_success_without_a_terminal(self):
         binary = self.base / 'fake-velora'
         binary.write_text('#!/bin/sh\nprintf "::velora-phase installing\\nInstalled\\n"\n')

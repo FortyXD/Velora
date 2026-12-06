@@ -96,7 +96,7 @@ Item {
             buttonIcon: "settings"
             onClicked: {
                 GlobalStates.closeSidebars();
-                Quickshell.execDetached(["qs", "-p", Quickshell.shellPath("settings.qml")]);
+                Quickshell.execDetached([Quickshell.shellPath("scripts/settings-app")]);
             }
             StyledToolTip {
                 text: Translation.tr("Settings")

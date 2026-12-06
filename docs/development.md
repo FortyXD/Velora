@@ -30,6 +30,8 @@ Edit files under `dots/.config/`. Installed links expose those changes to the de
 
 Run `hyprctl reload` to reload the compositor configuration. Press **Ctrl+Super+R** to restart the main panel with automatic crash recovery. A separate settings window stays open.
 
+Settings can optionally be prewarmed in a separate resident process (Advanced → Shell options → Prewarm settings, off by default), with pages loaded on demand. See [resident settings](settings-startup.md) for launcher flags, lifecycle, memory tradeoffs and tests.
+
 Keep the `ii` configuration identifier and existing internal compatibility paths unless implementing and testing a migration. Use **Velora** in user-facing project identity.
 
 ## Diagnose a running desktop
