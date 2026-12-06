@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls as QQC
 import QtQuick.Layouts
 import qs
 import qs.services
@@ -19,7 +20,7 @@ DesktopWidgetCard {
     property bool editing: false
 
     hoverEnabled: true
-    draggable: root.placementStrategy === "free" && !root.editing
+    draggable: !root.instanceUid && !root.preview && root.placementStrategy === "free" && !root.editing
 
     function startEditing() {
         noteField.text = root.options.text;
@@ -27,7 +28,8 @@ DesktopWidgetCard {
         focusTimer.restart();
     }
     function save() {
-        root.options.text = noteField.text;
+        if (root.instanceUid) DesktopWidgets.setOption(root.instanceUid, "text", noteField.text);
+        else root.options.text = noteField.text;
         root.editing = false;
     }
     function cancel() {
@@ -49,43 +51,38 @@ DesktopWidgetCard {
     component NoteButton: RippleButton {
         id: noteButton
         property string buttonIcon
-        implicitWidth: 32
-        implicitHeight: 32
+        implicitWidth: root.px(32)
+        implicitHeight: root.px(32)
         buttonRadius: Appearance.rounding.full
         colBackground: root.colLayer
         colBackgroundHover: ColorUtils.mix(root.colLayer, root.colOnCard, 0.85)
         colRipple: ColorUtils.mix(root.colLayer, root.colOnCard, 0.7)
-        contentItem: MaterialSymbol {
+        contentItem: ScalableSymbol {
             horizontalAlignment: Text.AlignHCenter
             text: noteButton.buttonIcon
-            iconSize: 18
+            iconSize: root.px(18)
             color: root.colOnCard
         }
     }
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: 8
-
-        Item { // Width of the note
-            implicitWidth: 260
-            implicitHeight: 0
-        }
+        spacing: root.px(8)
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: 6
-            MaterialSymbol {
+            spacing: root.px(6)
+            ScalableSymbol {
                 text: "sticky_note_2"
-                iconSize: 20
+                iconSize: root.px(20)
                 fill: 1
                 color: root.colAccent
             }
-            StyledText {
+            ScalableText {
                 Layout.fillWidth: true
                 text: root.options.title.length > 0 ? root.options.title : Translation.tr("Note")
                 elide: Text.ElideRight
-                font.pixelSize: Appearance.font.pixelSize.normal
+                font.pixelSize: root.px(Appearance.font.pixelSize.normal)
                 font.weight: Font.DemiBold
                 color: root.colOnCard
             }
@@ -110,45 +107,67 @@ DesktopWidgetCard {
             }
         }
 
-        StyledText { // Reading
+        Flickable {
             visible: !root.editing
             Layout.fillWidth: true
-            Layout.maximumWidth: 260
-            text: root.options.text.length > 0 ? root.options.text : Translation.tr("Empty note. Hover and press the pencil to write something.")
-            wrapMode: Text.Wrap
-            font.family: Appearance.font.family.reading
-            font.pixelSize: Appearance.font.pixelSize.normal
-            lineHeight: 1.15
-            color: root.options.text.length > 0 ? root.colOnCard : root.colOnCardVariant
+            Layout.fillHeight: true
+            clip: true
+            contentWidth: width
+            contentHeight: noteText.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            QQC.ScrollBar.vertical: QQC.ScrollBar {}
+            ScalableText {
+                id: noteText
+                width: parent.width - root.px(6)
+                text: root.options.text || Translation.tr("Empty note. Hover and press the pencil to write something.")
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                font.family: Appearance.font.family.reading
+                font.pixelSize: root.px(Appearance.font.pixelSize.normal)
+                lineHeight: 1.15
+                color: root.options.text ? root.colOnCard : root.colOnCardVariant
+            }
         }
 
-        StyledTextArea { // Writing
-            id: noteField
+        QQC.ScrollView {
             visible: root.editing
             Layout.fillWidth: true
-            Layout.maximumWidth: 260
-            Layout.minimumHeight: 100
-            wrapMode: TextEdit.Wrap
-            padding: 10
-            color: root.colOnCard
-            placeholderText: Translation.tr("Write something to remember...")
-            font.family: Appearance.font.family.reading
-            font.pixelSize: Appearance.font.pixelSize.normal
-            background: Rectangle {
-                radius: Appearance.rounding.small
-                color: root.colLayer
-                border.width: noteField.activeFocus ? 2 : 0
-                border.color: root.colAccent
-            }
-            Keys.onPressed: event => {
-                if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (event.modifiers & Qt.ControlModifier)) {
-                    root.save();
-                    event.accepted = true;
-                } else if (event.key === Qt.Key_Escape) {
-                    root.cancel();
-                    event.accepted = true;
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            contentWidth: availableWidth
+            clip: true
+            StyledTextArea {
+                id: noteField
+                renderType: TextEdit.CurveRendering
+                wrapMode: TextEdit.Wrap
+                padding: root.px(10)
+                color: root.colOnCard
+                placeholderText: Translation.tr("Write something to remember...")
+                font.family: Appearance.font.family.reading
+                font.pixelSize: root.px(Appearance.font.pixelSize.normal)
+                background: Rectangle {
+                    radius: Appearance.rounding.small
+                    color: root.colLayer
+                    border.width: noteField.activeFocus ? 2 : 0
+                    border.color: root.colAccent
+                }
+                Keys.onPressed: event => {
+                    if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && (event.modifiers & Qt.ControlModifier)) {
+                        root.save();
+                        event.accepted = true;
+                    } else if (event.key === Qt.Key_Escape) {
+                        root.cancel();
+                        event.accepted = true;
+                    }
                 }
             }
         }
+    }
+
+    Rectangle {
+        visible: root.illustrated
+        x: -root.padding + root.px(5); y: root.px(1)
+        width: root.px(3); height: parent.height - 2 * y
+        radius: root.px(2); color: root.colAccent
     }
 }

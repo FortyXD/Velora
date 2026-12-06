@@ -10,6 +10,7 @@ Item {
     property color color: Appearance.colors.colOnSecondaryContainer
     property string style: Config.options.background.widgets.clock.cookie.dialNumberStyle // "dots", "numbers", "full", "hide"
     property string dateStyle : Config.options.background.widgets.clock.cookie.dateStyle
+    property bool compactNumbers: false
 
     // 12 Dots
     FadeLoader {
@@ -31,9 +32,10 @@ Item {
         anchors.fill: parent
         shown: root.style === "numbers"
         sourceComponent: BigHourNumbers {
-            numberSize: 80
+            numberSize: root.compactNumbers ? 36 : 80
+            fontSize: root.compactNumbers ? 28 : 80
             color: root.color
-            margins: 20 - 10 * bigHourNumbersLoader.opacity
+            margins: root.compactNumbers && root.dateStyle === "border" ? 27 : 20 - 10 * bigHourNumbersLoader.opacity
         }
     }
 

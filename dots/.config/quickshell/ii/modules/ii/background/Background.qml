@@ -4,24 +4,13 @@ import qs
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
-import qs.modules.common.widgets.widgetCanvas
 import qs.modules.common.functions as CF
 import QtQuick
-import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
 
-import qs.modules.ii.background.widgets
-import qs.modules.ii.background.widgets.clock
-import qs.modules.ii.background.widgets.weather
-import qs.modules.ii.background.widgets.systemMonitor
-import qs.modules.ii.background.widgets.media
-import qs.modules.ii.background.widgets.calendar
-import qs.modules.ii.background.widgets.countdown
-import qs.modules.ii.background.widgets.note
-import qs.modules.ii.background.widgets.pomodoro
 
 Variants {
     id: root
@@ -33,8 +22,7 @@ Variants {
         required property var modelData
         Component.onDestruction: WallpaperTransition.remove(modelData.name)
 
-        // Behind a fullscreen window the widgets stop drawing. The window itself stays mapped with the
-        // wallpaper: unmapping it made the empty screen flash while it mapped again on leaving fullscreen.
+        // Keep the wallpaper mapped through workspace transitions while a covered shader pauses.
         property list<HyprlandWorkspace> workspacesForMonitor: Hyprland.workspaces.values.filter(workspace => workspace.monitor && workspace.monitor.name == bgRoot.modelData.name)
         property var activeWorkspaceWithFullscreen: workspacesForMonitor.filter(workspace => ((workspace.toplevels.values.filter(window => window.wayland?.fullscreen)[0] != undefined) && workspace.active))[0]
         readonly property bool coveredByFullscreen: !GlobalStates.screenLocked && activeWorkspaceWithFullscreen !== undefined && Config.options.background.hideWhenFullscreen
@@ -83,10 +71,11 @@ Variants {
         // Layer props
         screen: modelData
         exclusionMode: ExclusionMode.Ignore
-        WlrLayershell.layer: WlrLayer.Bottom
+        WlrLayershell.layer: widgetCanvas.arranging ? WlrLayer.Overlay : WlrLayer.Bottom
         WlrLayershell.namespace: "quickshell:background"
         // Typing into a desktop widget (the note) needs keyboard focus; otherwise the wallpaper never takes it
-        WlrLayershell.keyboardFocus: GlobalStates.desktopWidgetEditing ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+        WlrLayershell.keyboardFocus: widgetCanvas.arranging ? WlrKeyboardFocus.Exclusive
+            : GlobalStates.desktopWidgetEditing ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
         anchors {
             top: true
             bottom: true
@@ -131,7 +120,7 @@ Variants {
                 id: wallpaper
                 visible: opacity > 0
                 // The still frame covers the desktop until the video wallpaper is ready.
-                opacity: ((wallpaper.ready && !bgRoot.videoShown) || ShaderWallpaper.active) ? 1 : 0
+                opacity: ((wallpaper.ready && (!bgRoot.videoShown || widgetCanvas.arranging)) || ShaderWallpaper.active) ? 1 : 0
                 // Fades out onto a video that has started; comes back at once, as the video under it may have stopped
                 Behavior on opacity {
                     enabled: wallpaper.opacity === 1
@@ -282,9 +271,11 @@ Variants {
                 }
             }
 
-            WidgetCanvas {
+            DesktopWidgetCanvas {
                 id: widgetCanvas
-                visible: !bgRoot.coveredByFullscreen
+                screenName: bgRoot.modelData?.name ?? ""
+                wallpaper: bgRoot.wallpaperPath
+                safetyTriggered: bgRoot.wallpaperSafetyTriggered
                 width: parent.width
                 height: parent.height
                 readonly property real parallaxFactor: {
@@ -292,8 +283,8 @@ Variants {
                     return f / bgRoot.parallaxRation;
                 }
                 readonly property bool locked: GlobalStates.screenLocked
-                x: wallpaperFader.offsetX * parallaxFactor * !locked
-                y: wallpaperFader.offsetY * parallaxFactor * !locked
+                x: wallpaperFader.offsetX * parallaxFactor * !locked * !arranging
+                y: wallpaperFader.offsetY * parallaxFactor * !locked * !arranging
                 Behavior on x { NumberAnimation { duration: Appearance.scaledDuration(600); easing.type: Easing.OutCubic } }
                 Behavior on y { NumberAnimation { duration: Appearance.scaledDuration(600); easing.type: Easing.OutCubic } }
 
@@ -311,115 +302,6 @@ Variants {
                     }
                 }
 
-                FadeLoader {
-                    shown: Config.options.background.widgets.weather.enable && Config.options.background.widgets.weather.style !== "card"
-                    sourceComponent: WeatherWidget {
-                        placementCanvas: widgetCanvas
-                        screenWidth: bgRoot.screen.width
-                        screenHeight: bgRoot.screen.height
-                        scaledScreenWidth: bgRoot.screen.width
-                        scaledScreenHeight: bgRoot.screen.height
-                        wallpaperScale: 1
-                    }
-                }
-
-                FadeLoader {
-                    shown: Config.options.background.widgets.weather.enable && Config.options.background.widgets.weather.style === "card"
-                    sourceComponent: WeatherCardWidget {
-                        placementCanvas: widgetCanvas
-                        screenWidth: bgRoot.screen.width
-                        screenHeight: bgRoot.screen.height
-                        scaledScreenWidth: bgRoot.screen.width
-                        scaledScreenHeight: bgRoot.screen.height
-                        wallpaperScale: 1
-                    }
-                }
-
-                FadeLoader {
-                    shown: Config.options.background.widgets.systemMonitor.enable
-                    sourceComponent: SystemMonitorWidget {
-                        placementCanvas: widgetCanvas
-                        screenWidth: bgRoot.screen.width
-                        screenHeight: bgRoot.screen.height
-                        scaledScreenWidth: bgRoot.screen.width
-                        scaledScreenHeight: bgRoot.screen.height
-                        wallpaperScale: 1
-                    }
-                }
-
-                FadeLoader {
-                    shown: Config.options.background.widgets.media.enable
-                    sourceComponent: MediaWidget {
-                        placementCanvas: widgetCanvas
-                        screenWidth: bgRoot.screen.width
-                        screenHeight: bgRoot.screen.height
-                        scaledScreenWidth: bgRoot.screen.width
-                        scaledScreenHeight: bgRoot.screen.height
-                        wallpaperScale: 1
-                    }
-                }
-
-                FadeLoader {
-                    shown: Config.options.background.widgets.calendar.enable
-                    sourceComponent: CalendarDesktopWidget {
-                        placementCanvas: widgetCanvas
-                        screenWidth: bgRoot.screen.width
-                        screenHeight: bgRoot.screen.height
-                        scaledScreenWidth: bgRoot.screen.width
-                        scaledScreenHeight: bgRoot.screen.height
-                        wallpaperScale: 1
-                    }
-                }
-
-                FadeLoader {
-                    shown: Config.options.background.widgets.countdown.enable
-                    sourceComponent: CountdownWidget {
-                        placementCanvas: widgetCanvas
-                        screenWidth: bgRoot.screen.width
-                        screenHeight: bgRoot.screen.height
-                        scaledScreenWidth: bgRoot.screen.width
-                        scaledScreenHeight: bgRoot.screen.height
-                        wallpaperScale: 1
-                    }
-                }
-
-                FadeLoader {
-                    shown: Config.options.background.widgets.note.enable
-                    sourceComponent: NoteWidget {
-                        placementCanvas: widgetCanvas
-                        screenWidth: bgRoot.screen.width
-                        screenHeight: bgRoot.screen.height
-                        scaledScreenWidth: bgRoot.screen.width
-                        scaledScreenHeight: bgRoot.screen.height
-                        wallpaperScale: 1
-                    }
-                }
-
-                FadeLoader {
-                    shown: Config.options.background.widgets.pomodoro.enable
-                    sourceComponent: PomodoroDesktopWidget {
-                        placementCanvas: widgetCanvas
-                        screenWidth: bgRoot.screen.width
-                        screenHeight: bgRoot.screen.height
-                        scaledScreenWidth: bgRoot.screen.width
-                        scaledScreenHeight: bgRoot.screen.height
-                        wallpaperScale: 1
-                    }
-                }
-
-                FadeLoader {
-                    shown: Config.options.background.widgets.clock.enable
-                    sourceComponent: ClockWidget {
-                        placementCanvas: widgetCanvas
-                        screenName: bgRoot.modelData.name
-                        screenWidth: bgRoot.screen.width
-                        screenHeight: bgRoot.screen.height
-                        scaledScreenWidth: bgRoot.screen.width
-                        scaledScreenHeight: bgRoot.screen.height
-                        wallpaperScale: 1
-                        wallpaperSafetyTriggered: bgRoot.wallpaperSafetyTriggered
-                    }
-                }
             }
         }
     }

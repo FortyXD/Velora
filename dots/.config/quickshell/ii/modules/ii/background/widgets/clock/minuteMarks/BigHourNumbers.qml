@@ -31,7 +31,7 @@ Item {
                     horizontalCenter: parent.horizontalCenter
                     topMargin: root.margins
                 }
-                StyledText {
+                ScalableText {
                     color: root.color
                     anchors.centerIn: parent
                     text: root.hours / root.numbers * (numberItem.index + 1)

@@ -42,51 +42,46 @@ DesktopWidgetCard {
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: 2
-
-        Item { // Minimum width
-            implicitWidth: 220
-            implicitHeight: 0
-        }
+        spacing: root.px(2)
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: 8
-            MaterialSymbol {
+            spacing: root.px(8)
+            ScalableSymbol {
                 text: root.celebrating ? "celebration" : root.passed ? "history" : "hourglass_top"
-                iconSize: 20
+                iconSize: root.px(20)
                 fill: 1
                 color: root.colAccent
             }
-            StyledText {
+            ScalableText {
                 Layout.fillWidth: true
                 text: root.options.title.length > 0 ? root.options.title : Translation.tr("Countdown")
                 elide: Text.ElideRight
-                font.pixelSize: Appearance.font.pixelSize.normal
+                font.pixelSize: root.px(Appearance.font.pixelSize.normal)
                 font.weight: Font.DemiBold
                 color: root.colOnCard
             }
         }
 
         // No date yet
-        StyledText {
+        ScalableText {
             visible: root.targetDate === null
-            Layout.topMargin: 6
-            Layout.maximumWidth: 220
+            Layout.topMargin: root.px(6)
+            Layout.maximumWidth: root.px(220)
             text: Translation.tr("Set a date in Settings › Widgets › Countdown")
             wrapMode: Text.Wrap
-            font.pixelSize: Appearance.font.pixelSize.small
+            font.pixelSize: root.px(Appearance.font.pixelSize.small)
             color: root.colOnCardVariant
         }
 
         // It's the day
-        StyledText {
+        ScalableText {
             visible: root.targetDate !== null && root.celebrating
-            Layout.topMargin: 4
+            Layout.topMargin: root.px(4)
             text: Translation.tr("Today!")
             font {
                 family: Appearance.font.family.expressive
-                pixelSize: 44
+                pixelSize: root.px(44)
                 weight: Font.Medium
             }
             color: root.colAccent
@@ -94,12 +89,12 @@ DesktopWidgetCard {
 
         RowLayout {
             visible: root.targetDate !== null && !root.celebrating
-            spacing: 10
-            StyledText {
+            spacing: root.px(10)
+            ScalableText {
                 text: root.bigNumber
                 font {
                     family: Appearance.font.family.expressive
-                    pixelSize: 64
+                    pixelSize: root.px(64)
                     weight: Font.Medium
                 }
                 color: root.colAccent
@@ -107,28 +102,28 @@ DesktopWidgetCard {
             ColumnLayout {
                 Layout.alignment: Qt.AlignVCenter
                 spacing: 0
-                StyledText {
+                ScalableText {
                     text: root.unitText
-                    font.pixelSize: Appearance.font.pixelSize.normal
+                    font.pixelSize: root.px(Appearance.font.pixelSize.normal)
                     font.weight: Font.Medium
                     color: root.colOnCard
                 }
-                StyledText {
+                ScalableText {
                     visible: root.options.showHours && root.days > 0
                     text: Translation.tr("%1 h %2 min").arg(root.hours).arg(root.minutes)
                     font.family: Appearance.font.family.numbers
-                    font.pixelSize: Appearance.font.pixelSize.small
+                    font.pixelSize: root.px(Appearance.font.pixelSize.small)
                     color: root.colOnCardVariant
                 }
             }
         }
 
-        StyledText {
+        ScalableText {
             visible: root.targetDate !== null
             text: root.targetDate
                 ? root.targetDate.toLocaleDateString(Qt.locale(), "d MMMM yyyy, dddd") + (root.hasTime ? `, ${root.targetDate.toLocaleTimeString(Qt.locale(), "HH:mm")}` : "")
                 : ""
-            font.pixelSize: Appearance.font.pixelSize.smaller
+            font.pixelSize: root.px(Appearance.font.pixelSize.smaller)
             color: root.colOnCardVariant
         }
     }

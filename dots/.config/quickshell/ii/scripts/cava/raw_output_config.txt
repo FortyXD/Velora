@@ -1,13 +1,22 @@
 [general]
-mode = waves
 framerate = 60
 autosens = 1
 bars = 50
+lower_cutoff_freq = 50
+higher_cutoff_freq = 16000
+sleep_timer = 3
+
+[input]
+method = pipewire
+source = auto
+active = 0
 
 [output]
 method = raw
 raw_target = /dev/stdout
 data_format = ascii
+ascii_max_range = 1000
+waveform = 0
 channels = mono
 mono_option = average
 

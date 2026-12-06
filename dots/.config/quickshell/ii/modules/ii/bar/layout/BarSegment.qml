@@ -24,6 +24,7 @@ Item {
 
     // children changes as asynchronously incubated delegates actually enter the layout.
     readonly property var hosts: gridLayout.children.filter(child => child instanceof BarItemHost)
+    readonly property var guideItems: background.visible ? [background] : hosts.filter(host => host.present)
     readonly property int shownCount: hosts.filter(host => host.present).length
     readonly property bool fills: hosts.some(host => host.present && host.fills)
     readonly property real rigidLength: shownCount === 0 ? 0

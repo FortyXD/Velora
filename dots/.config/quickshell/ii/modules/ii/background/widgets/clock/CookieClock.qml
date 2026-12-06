@@ -6,7 +6,6 @@ import qs.modules.common.widgets
 import qs.modules.common.functions
 import QtQuick
 import QtQuick.Layouts
-import Qt5Compat.GraphicalEffects
 import Quickshell.Io
 
 import qs.modules.ii.background.widgets.clock.dateIndicator
@@ -18,6 +17,10 @@ Item {
     property var options: Config.options.background.widgets.clock.cookie
     property var colors: Appearance.colors
     property bool preview: false
+    property bool updatesPaused: false
+    property string instanceUid: ""
+    property bool desktopDial: false
+    readonly property bool compactReadout: desktopDial && root.options.dialNumberStyle === "numbers"
 
     property real implicitSize: 230
 
@@ -38,6 +41,11 @@ Item {
     implicitHeight: implicitSize
 
     function applyStyle(sides, dialStyle, hourHandStyle, minuteHandStyle, secondHandStyle, dateStyle) {
+        if (root.instanceUid) {
+            DesktopWidgets.setOption(root.instanceUid, "cookie", {sides, dialNumberStyle: dialStyle,
+                hourHandStyle, minuteHandStyle, secondHandStyle, dateStyle});
+            return;
+        }
         root.options.sides = sides
         root.options.dialNumberStyle = dialStyle
         root.options.hourHandStyle = hourHandStyle
@@ -70,7 +78,7 @@ Item {
 
     FileView {
         id: categoryFileView
-        path: !root.preview && Config.ready ? Directories.generatedWallpaperCategoryPath : ""
+        path: !root.preview && root.options.aiStyling && Config.ready ? Directories.generatedWallpaperCategoryPath : ""
         watchChanges: true
         onFileChanged: reload()
         onLoaded: {
@@ -79,12 +87,16 @@ Item {
     }
 
     property bool useSineCookie: root.options.useSineCookie
-    StyledDropShadow {
-        visible: GraphicsInfo.api !== GraphicsInfo.Software
-        target: root.useSineCookie ? sineCookieLoader : roundedPolygonCookieLoader
-
+    Loader {
+        id: face
+        objectName: "cookieDialFace"
+        anchors.fill: parent
+        // Paint the face itself on every rendering backend. A hidden Canvas
+        // used solely as a shadow source can otherwise miss its initial paint.
+        sourceComponent: root.useSineCookie ? sineFace : polygonFace
         RotationAnimation on rotation {
             running: !root.preview && root.options.constantlyRotate && !PowerSaving.cutAnimations
+            paused: running && root.updatesPaused
             duration: 30000
             easing.type: Easing.Linear
             loops: Animation.Infinite
@@ -92,128 +104,138 @@ Item {
             to: 0
         }
     }
-    Loader {
-        id: sineCookieLoader
-        z: 0
-        visible: GraphicsInfo.api === GraphicsInfo.Software
-        active: root.useSineCookie
-        sourceComponent: SineCookie {
+    Component {
+        id: sineFace
+        SineCookie {
             implicitSize: root.implicitSize
             sides: root.options.sides
             color: root.colBackground
         }
     }
-    Loader {
-        id: roundedPolygonCookieLoader
-        z: 0
-        visible: GraphicsInfo.api === GraphicsInfo.Software
-        active: !root.useSineCookie
-        sourceComponent: MaterialCookie {
+    Component {
+        id: polygonFace
+        MaterialCookie {
             implicitSize: root.implicitSize
             sides: root.options.sides
             color: root.colBackground
         }
     }
 
-    // Hour/minutes numbers/dots/lines
-    MinuteMarks {
-        style: root.options.dialNumberStyle
-        dateStyle: root.options.dateStyle
-        anchors.fill: parent
-        color: root.colOnBackground
-    }
-
-    // Stupid extra hour marks in the middle
-    FadeLoader {
-        id: hourMarksLoader
+    // The hands, markings and labels share a 230-unit dial. Qt draws these
+    // vector items at the output resolution while the face renders at its real size.
+    Item {
         anchors.centerIn: parent
-        shown: root.options.hourMarks
-        sourceComponent: HourMarks {
-            implicitSize: 135 * (1.75 - 0.75 * hourMarksLoader.opacity)
-            color: root.colOnBackground
-            colOnBackground: ColorUtils.mix(root.colBackgroundInfo, root.colOnBackground, 0.5)
-        }
-    }
+        width: root.desktopDial ? 230 : root.width
+        height: root.desktopDial ? 230 : root.height
+        scale: root.desktopDial ? root.width / width : 1
 
-    // Number column in the middle
-    FadeLoader {
-        id: timeColumnLoader
-        anchors.centerIn: parent
-        shown: root.options.timeIndicators
-        scale: 1.4 - 0.4 * timeColumnLoader.shown
-        Behavior on scale {
-            animation: Appearance.animation.elementResize.numberAnimation.createObject(this)
-        }
-
-        sourceComponent: TimeColumn {
-            isEnabled: root.options.timeIndicators
-            hourMarksEnabled: root.options.hourMarks
-            color: root.colBackgroundInfo
-        }
-    }
-
-    // Minute hand
-    FadeLoader {
-        anchors.fill: parent
-        z: 1
-        shown: root.options.minuteHandStyle !== "hide"
-        sourceComponent: MinuteHand {
+        // Hour/minutes numbers/dots/lines
+        MinuteMarks {
+            compactNumbers: root.desktopDial && (root.options.timeIndicators || root.options.dateStyle === "border")
+            style: root.options.dialNumberStyle
+            dateStyle: root.options.dateStyle
             anchors.fill: parent
-            clockMinute: root.clockMinute
-            style: root.options.minuteHandStyle
-            color: root.colMinuteHand
+            color: root.colOnBackground
         }
-    }
 
-    // Hour hand
-    FadeLoader {
-        anchors.fill: parent
-        z: item?.style === "hollow" ? 0 : 2
-        shown: root.options.hourHandStyle !== "hide"
-        sourceComponent: HourHand {
-            clockHour: root.clockHour
-            clockMinute: root.clockMinute
-            style: root.options.hourHandStyle
-            color: root.colHourHand
+        // Stupid extra hour marks in the middle
+        FadeLoader {
+            id: hourMarksLoader
+            anchors.centerIn: parent
+            shown: root.options.hourMarks
+            sourceComponent: HourMarks {
+                implicitSize: 135 * (1.75 - 0.75 * hourMarksLoader.opacity)
+                color: root.colOnBackground
+                colOnBackground: ColorUtils.mix(root.colBackgroundInfo, root.colOnBackground, 0.5)
+            }
         }
-    }
 
-    // Second hand
-    FadeLoader {
-        id: secondHandLoader
-        z: (root.options.secondHandStyle === "line") ? 2 : 3
-        shown: Config.options.time.secondPrecision && root.options.secondHandStyle !== "hide"
-        anchors.fill: parent
-        sourceComponent: SecondHand {
-            id: secondHand
-            clockSecond: root.clockSecond
-            style: root.options.secondHandStyle
-            color: root.colSecondHand
+        // Number column in the middle
+        FadeLoader {
+            id: timeColumnLoader
+            z: root.compactReadout ? 5 : 0
+            anchors.centerIn: parent
+            anchors.verticalCenterOffset: root.compactReadout ? parent.height * 0.18 : 0
+            shown: root.options.timeIndicators
+            scale: 1.4 - 0.4 * timeColumnLoader.shown
+            Behavior on scale {
+                animation: Appearance.animation.elementResize.numberAnimation.createObject(this)
+            }
+
+            sourceComponent: TimeColumn {
+                compact: root.compactReadout
+                readoutBackground: root.colBackground
+                isEnabled: root.options.timeIndicators
+                hourMarksEnabled: root.options.hourMarks
+                color: root.colBackgroundInfo
+            }
         }
-    }
 
-    // Center dot
-    FadeLoader {
-        z: 4
-        anchors.centerIn: parent
-        shown: root.options.minuteHandStyle !== "bold"
-        sourceComponent: Rectangle {
-            color: root.options.minuteHandStyle === "medium" ? root.colBackground : root.colMinuteHand
-            implicitWidth: 6
-            implicitHeight: implicitWidth
-            radius: width / 2
+        // Minute hand
+        FadeLoader {
+            anchors.fill: parent
+            z: 1
+            shown: root.options.minuteHandStyle !== "hide"
+            sourceComponent: MinuteHand {
+                anchors.fill: parent
+                clockMinute: root.clockMinute
+                style: root.options.minuteHandStyle
+                color: root.colMinuteHand
+            }
         }
-    }
 
-    // Date
-    FadeLoader {
-        anchors.fill: parent
-        shown: root.options.dateStyle !== "hide"
+        // Hour hand
+        FadeLoader {
+            anchors.fill: parent
+            z: item?.style === "hollow" ? 0 : 2
+            shown: root.options.hourHandStyle !== "hide"
+            sourceComponent: HourHand {
+                clockHour: root.clockHour
+                clockMinute: root.clockMinute
+                style: root.options.hourHandStyle
+                color: root.colHourHand
+            }
+        }
 
-        sourceComponent: DateIndicator {
-            colors: root.colors
-            color: root.colBackgroundInfo
-            style: root.options.dateStyle
+        // Second hand
+        FadeLoader {
+            id: secondHandLoader
+            z: (root.options.secondHandStyle === "line") ? 2 : 3
+            shown: Config.options.time.secondPrecision && root.options.secondHandStyle !== "hide"
+            anchors.fill: parent
+            sourceComponent: SecondHand {
+                id: secondHand
+                smoothRotation: root.options.constantlyRotate && !root.preview && !PowerSaving.cutAnimations
+                clockSecond: root.clockSecond
+                style: root.options.secondHandStyle
+                color: root.colSecondHand
+            }
+        }
+
+        // Center dot
+        FadeLoader {
+            z: 4
+            anchors.centerIn: parent
+            shown: root.options.minuteHandStyle !== "bold"
+            sourceComponent: Rectangle {
+                color: root.options.minuteHandStyle === "medium" ? root.colBackground : root.colMinuteHand
+                implicitWidth: 6
+                implicitHeight: implicitWidth
+                radius: width / 2
+            }
+        }
+
+        // Date
+        FadeLoader {
+            anchors.fill: parent
+            shown: root.options.dateStyle !== "hide"
+
+            sourceComponent: DateIndicator {
+                smallBorderDate: root.compactReadout
+                colors: root.colors
+                color: root.colBackgroundInfo
+                style: root.options.dateStyle
+            }
         }
     }
 }

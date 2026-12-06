@@ -9,6 +9,7 @@ Item {
     anchors.fill: parent
 
     required property int clockSecond
+    property bool smoothRotation: false
     property real handWidth: 2
     property real handLength: 95
     property real dotSize: 20
@@ -18,7 +19,7 @@ Item {
     rotation: (360 / 60 * clockSecond) + 90
 
     Behavior on rotation {
-        enabled: Config.options.background.widgets.clock.cookie.constantlyRotate // Animating every second is expensive...
+        enabled: root.smoothRotation
         animation: RotationAnimation {
             direction: RotationAnimation.Clockwise
             duration: 1000 // 1 second

@@ -24,7 +24,7 @@ Item {
         implicitSize: targetSize
     }
 
-    StyledText {
+    ScalableText {
         id: bubbleText
         z: 6
         anchors.centerIn: parent

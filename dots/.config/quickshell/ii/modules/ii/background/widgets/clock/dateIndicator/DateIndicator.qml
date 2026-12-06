@@ -11,12 +11,14 @@ Item {
     property string style: "bubble"
     property color color: Appearance.colors.colOnSecondaryContainer
     property real dateSquareSize: 64
+    property bool smallBorderDate: false
 
     // Rotating date
     FadeLoader {
         anchors.fill: parent
         shown: root.style === "border"
         sourceComponent: RotatingDate {
+            compact: root.smallBorderDate
             style: root.style
             color: root.color
         }

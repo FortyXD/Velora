@@ -13,27 +13,24 @@ AbstractBackgroundWidget {
 
     configEntryName: "clock"
 
-    implicitHeight: contentColumn.implicitHeight
-    implicitWidth: contentColumn.implicitWidth
-
     // The lock screen has its own clock (modules/ii/lock/LockClock.qml), which glides in from where this one is
     readonly property string clockStyle: root.configEntry.style
     readonly property bool shouldShow: !root.configEntry.showOnlyWhenLocked
     property bool wallpaperSafetyTriggered: false
     property string screenName: ""
-    needsColText: clockStyle === "digital"
     visibleWhenLocked: false
 
     function publishPosition() {
         if (GlobalStates.screenLocked || root.screenName.length === 0) return;
         const topLeft = root.mapToItem(null, 0, 0);
-        LockLayout.setDesktopClock(root.screenName, { "x": topLeft.x, "y": topLeft.y, "width": root.width, "height": root.height, "visible": root.shouldShow });
+        LockLayout.setDesktopClock(root.screenName, { "x": topLeft.x, "y": topLeft.y, "width": root.placedWidth, "height": root.placedHeight, "visible": root.shouldShow });
     }
     onXChanged: root.publishPosition()
     onYChanged: root.publishPosition()
     onWidthChanged: root.publishPosition()
     onHeightChanged: root.publishPosition()
     onScreenNameChanged: root.publishPosition()
+    onInstanceScaleChanged: root.publishPosition()
 
     property var textHorizontalAlignment: {
         if (!root.configEntry.digital.adaptiveAlignment || root.configEntry.digital.vertical)
@@ -45,10 +42,20 @@ AbstractBackgroundWidget {
         return Text.AlignHCenter;
     }
 
+    Rectangle {
+        anchors.fill: parent
+        visible: root.shouldShow
+        color: root.illustrationBackground
+        radius: root.illustrationRadius
+        border.width: root.outlined ? 1 : 0
+        border.color: root.illustrationAccent
+    }
     Column {
         id: contentColumn
         anchors.centerIn: parent
-        spacing: 10
+        spacing: root.px(10)
+        scale: Math.max(0, Math.min(1, (root.width - (root.illustrated ? root.px(24) : 0)) / Math.max(1, implicitWidth),
+            (root.height - (root.illustrated ? root.px(14) : 0)) / Math.max(1, implicitHeight)))
 
         FadeLoader {
             id: cookieClockLoader
@@ -56,17 +63,33 @@ AbstractBackgroundWidget {
             shown: root.clockStyle === "cookie" && (root.shouldShow)
             fade: false
             sourceComponent: Column {
-                spacing: 10
+                spacing: root.px(10)
                 CookieClock {
                     anchors.horizontalCenter: parent.horizontalCenter
+                    instanceUid: root.instanceUid
+                    implicitSize: root.illustrated ? root.px(230) : root.width - root.px(24)
                     options: root.configEntry.cookie
                     colors: root.widgetColors
+                    desktopDial: true
+                    colBackground: root.illustrated || root.transparentCard ? root.illustrationBackground : root.illustrationPaper
+                    colOnBackground: root.illustrationInk
+                    colBackgroundInfo: Appearance.m3colors.contrastingInk(root.transparentCard ? root.inkSurface : colBackground, root.widgetColors.colOnSurface)
+                    colHourHand: Appearance.m3colors.contrastingInk(root.transparentCard ? root.inkSurface : colBackground, root.illustrationAccent)
+                    colMinuteHand: colBackgroundInfo
+                    colSecondHand: colHourHand
                     preview: root.preview
+                    updatesPaused: root.updatesPaused
                 }
                 FadeLoader {
                     anchors.horizontalCenter: parent.horizontalCenter
                     shown: root.configEntry.quote.enable && root.configEntry.quote.text !== ""
-                    sourceComponent: CookieQuote { quoteText: root.configEntry.quote.text; colors: root.widgetColors }
+                    sourceComponent: CookieQuote {
+                        quoteText: root.configEntry.quote.text
+                        colors: root.widgetColors
+                        backgroundColor: root.illustrationPaper
+                        textColor: root.illustrationInk
+                        fontScale: root.instanceScale
+                    }
                 }
             }
         }
@@ -76,10 +99,21 @@ AbstractBackgroundWidget {
             anchors.horizontalCenter: parent.horizontalCenter
             shown: root.clockStyle === "digital" && (root.shouldShow)
             fade: false
-            sourceComponent: DigitalClock {
-                options: root.configEntry
-                colText: root.colText
-                textHorizontalAlignment: root.textHorizontalAlignment
+            sourceComponent: Row {
+                spacing: root.illustrated ? root.px(12) : 0
+                ScalableSymbol {
+                    visible: root.illustrated
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "schedule"
+                    iconSize: root.px(Math.min(44, root.configEntry.digital.font.size))
+                    color: root.illustrationInk
+                }
+                DigitalClock {
+                    options: root.configEntry
+                    fontScale: root.instanceScale
+                    colText: root.illustrationInk
+                    textHorizontalAlignment: root.textHorizontalAlignment
+                }
             }
         }
         StatusRow {
@@ -89,6 +123,7 @@ AbstractBackgroundWidget {
 
     component StatusRow: Item {
         id: statusText
+        visible: statusTextBg.visible
         implicitHeight: statusTextBg.implicitHeight
         implicitWidth: statusTextBg.implicitWidth
         StyledRectangularShadow {
@@ -102,9 +137,9 @@ AbstractBackgroundWidget {
             clip: true
             opacity: (safetyStatusText.shown || lockStatusText.shown) ? 1 : 0
             visible: opacity > 0
-            implicitHeight: statusTextRow.implicitHeight + 5 * 2
-            implicitWidth: statusTextRow.implicitWidth + 5 * 2
-            radius: Appearance.rounding.small
+            implicitHeight: statusTextRow.implicitHeight + root.px(10)
+            implicitWidth: statusTextRow.implicitWidth + root.px(10)
+            radius: root.px(Appearance.rounding.small)
             color: ColorUtils.transparentize(root.widgetColors.colSecondaryContainer, root.clockStyle === "cookie" ? 0 : 1)
 
             Behavior on implicitWidth {
@@ -120,7 +155,7 @@ AbstractBackgroundWidget {
             RowLayout {
                 id: statusTextRow
                 anchors.centerIn: parent
-                spacing: 14
+                spacing: root.px(14)
                 Item {
                     Layout.fillWidth: root.textHorizontalAlignment !== Text.AlignLeft
                     implicitWidth: 1
@@ -156,11 +191,11 @@ AbstractBackgroundWidget {
         Behavior on opacity {
             animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
         }
-        spacing: 4
-        MaterialSymbol {
+        spacing: root.px(4)
+        ScalableSymbol {
             id: statusIconWidget
             anchors.verticalCenter: statusTextRow.verticalCenter
-            iconSize: Appearance.font.pixelSize.huge
+            iconSize: root.px(Appearance.font.pixelSize.huge)
             color: statusTextRow.textColor
             style: Text.Raised
             styleColor: root.widgetColors.colShadow
@@ -171,7 +206,7 @@ AbstractBackgroundWidget {
             horizontalAlignment: root.textHorizontalAlignment
             anchors.verticalCenter: statusTextRow.verticalCenter
             font {
-                pixelSize: Appearance.font.pixelSize.large
+                pixelSize: root.px(Appearance.font.pixelSize.large)
                 weight: Font.Normal
             }
             style: Text.Raised

@@ -8,6 +8,10 @@ Item {
     id: root
 
     property var colors: Appearance.colors
+    property color backgroundColor: colors.colSecondaryContainer
+    property color textColor: colors.colOnSecondaryContainer
+    property real fontScale: 1
+    function px(value) { return Math.round(value * fontScale); }
     property string quoteText: Config.options.background.widgets.clock.quote.text
 
     implicitWidth: quoteBox.implicitWidth
@@ -27,31 +31,31 @@ Item {
     Rectangle {
         id: quoteBox
 
-        implicitWidth: quoteRow.implicitWidth + 8 * 2
-        implicitHeight: quoteRow.implicitHeight + 4 * 2
-        radius: Appearance.rounding.small
-        color: root.colors.colSecondaryContainer
+        implicitWidth: quoteRow.implicitWidth + root.px(16)
+        implicitHeight: quoteRow.implicitHeight + root.px(8)
+        radius: root.px(Appearance.rounding.small)
+        color: root.backgroundColor
 
         Row {
             id: quoteRow
             anchors.centerIn: parent
-            spacing: 4
+            spacing: root.px(4)
             
-            MaterialSymbol {
+            ScalableSymbol {
                 id: quoteIcon
                 anchors.top: parent.top
-                iconSize: Appearance.font.pixelSize.huge
+                iconSize: root.px(Appearance.font.pixelSize.huge)
                 text: "format_quote"
-                color: root.colors.colOnSecondaryContainer
+                color: root.textColor
             }
-            StyledText {
+            ScalableText {
                 id: quoteStyledText
                 horizontalAlignment: Text.AlignLeft
                 text: root.quoteText
-                color: root.colors.colOnSecondaryContainer
+                color: root.textColor
                 font {
                     family: Appearance.font.family.reading
-                    pixelSize: Appearance.font.pixelSize.large
+                    pixelSize: root.px(Appearance.font.pixelSize.large)
                     weight: Font.Normal
                 }
             }

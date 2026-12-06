@@ -62,6 +62,18 @@ Item {
     readonly property var zones: layoutData?.zones ?? ({})
     readonly property var actions: layoutData?.actions ?? ({})
     readonly property var zoneItems: [startZone, centerStartZone, centerZone, centerEndZone, endZone]
+    BarGuideSource {
+        bar: root
+        screen: root.preview ? null : root.screen
+        vertical: root.vertical
+        atEnd: !!root.barOptions.bottom
+        targets: {
+            const items = [];
+            for (const zone of root.zoneItems ?? [])
+                for (const segment of zone?.shownSegments ?? []) items.push(...segment.guideItems);
+            return items;
+        }
+    }
     readonly property bool assistantActive: !preview && !editing && !GlobalStates.screenLocked && (Ai.nativeGenerating || Assistant.thinking)
     readonly property bool sidebarShowsActivity: assistantActive && root.barOptions.topLeftIcon === "spark"
         && zoneItems.some(zone => zone && zone.orderedHosts().some(host => host.type === "leftSidebarButton"))

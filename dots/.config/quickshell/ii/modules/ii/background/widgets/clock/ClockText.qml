@@ -3,7 +3,7 @@ import qs.modules.common.widgets
 import QtQuick
 import QtQuick.Layouts
 
-StyledText {
+ScalableText {
     Layout.fillWidth: true
     font {
         family: Appearance.font.family.expressive

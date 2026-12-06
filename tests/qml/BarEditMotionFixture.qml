@@ -10,6 +10,7 @@ import qs.modules.ii.bar.layout
 
 FloatingWindow {
     id: window
+    Component.onCompleted: Quickshell.watchFiles = false
     implicitWidth: 900
     implicitHeight: 650
     property int scenario: 0
@@ -50,7 +51,13 @@ FloatingWindow {
         move(Qt.point(840,610));
         slotInMotion = false;
     }
-    TestCase { id: input; when: false }
+    // Quickshell hosts this fixture. QtTest supplies pointer events, and the
+    // FloatingWindow supplies the visibility normally provided by qmltestrunner.
+    TestCase {
+        id: input
+        when: false
+        windowShown: window.visible
+    }
     BarConfig { id: settings; anchors.fill: parent; visible: !window.realBar }
     BarLayoutView {
         id: live
@@ -109,6 +116,13 @@ FloatingWindow {
                 window.initialize(); window.working = true; break;
             case 1:
                 if (!window.host("two")) return;
+                if (window.realBar) {
+                    const guides = BarGuides.forScreen(window.screen.name);
+                    const p = window.pos(window.host("two"), 0.5);
+                    if (!window.expect(guides?.vertical === window.vertical && guides.rects.some(r =>
+                        p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height),
+                        "the rendered bar did not expose its visible block for widget alignment")) return;
+                }
                 window.move(window.pos(window.host("two"), 0.5)); break;
             case 2: {
                 if (!window.expect(!g.target, "center opened a slot")) return;

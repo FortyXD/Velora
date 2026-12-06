@@ -10,6 +10,8 @@ import Quickshell.Io
  * A nice wrapper for date and time strings.
  */
 Singleton {
+    id: root
+    property int uptimeUsers: 0
     property var clock: SystemClock {
         id: clock
         precision: {
@@ -26,8 +28,9 @@ Singleton {
     property string uptime: "0h, 0m"
 
     Timer {
-        interval: 10
-        running: true
+        interval: 60000
+        running: root.uptimeUsers > 0
+        triggeredOnStart: true
         repeat: true
         onTriggered: {
             fileUptime.reload();
@@ -48,13 +51,12 @@ Singleton {
             if (minutes > 0 || !formatted)
                 formatted += `${formatted ? ", " : ""}${minutes}m`;
             uptime = formatted;
-            interval = (Config.options?.resources?.updateInterval ?? 3000) * PowerSaving.pollingFactor;
         }
     }
 
     FileView {
         id: fileUptime
 
-        path: "/proc/uptime"
+        path: root.uptimeUsers > 0 ? "/proc/uptime" : ""
     }
 }

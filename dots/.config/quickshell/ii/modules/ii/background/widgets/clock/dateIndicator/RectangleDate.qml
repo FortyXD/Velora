@@ -8,7 +8,7 @@ Rectangle {
     id: rect
     readonly property string dialStyle: Config.options.background.widgets.clock.cookie.dialNumberStyle
 
-    StyledText {
+    ScalableText {
         anchors.centerIn: parent
         color: Appearance.colors.colSecondaryHover
         text: Qt.locale().toString(DateTime.clock.date, "dd")

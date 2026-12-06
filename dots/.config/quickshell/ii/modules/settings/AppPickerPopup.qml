@@ -5,9 +5,10 @@ import Quickshell
 import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
-import qs.modules.settings.apps
+import "." as Settings
+import "apps" as Apps
 
-SettingsPanePopup {
+Settings.SettingsPanePopup {
     id: root
     width: Math.min(460, Math.max(0, (parent?.width ?? 500) - 40))
     height: Math.min(520, Math.max(0, (parent?.height ?? 560) - 40))
@@ -19,10 +20,12 @@ SettingsPanePopup {
     property list<string> excludedIds: []
     property var entries: DesktopEntries.applications.values
     property string currentId: ""
+    property var checkedIds: null
     property bool sorted: true
     property var entryDetail: entry => ""
     property var groupForEntry: null
     signal picked(var entry)
+    signal checkRequested(var entry, bool checked)
 
     readonly property var apps: {
         if (!visible) return [];
@@ -36,6 +39,10 @@ SettingsPanePopup {
     function choose(index) {
         const entry = root.apps[index];
         if (!entry) return;
+        if (root.checkedIds !== null) {
+            root.checkRequested(entry, !root.checkedIds.includes(entry.id));
+            return;
+        }
         root.picked(entry);
         root.close();
     }
@@ -67,7 +74,7 @@ SettingsPanePopup {
                 font.pixelSize: Appearance.font.pixelSize.larger
                 font.weight: Font.DemiBold
             }
-            SettingsAction {
+            Settings.SettingsAction {
                 implicitWidth: 32
                 implicitHeight: 32
                 text: Translation.tr("Close")
@@ -104,7 +111,7 @@ SettingsPanePopup {
                 font.pixelSize: Appearance.font.pixelSize.smallie
             }
         }
-        AppSearchField {
+        Apps.AppSearchField {
             id: searchField
             objectName: "appPickerSearch"
             Layout.fillWidth: true
@@ -148,23 +155,26 @@ SettingsPanePopup {
                         font.weight: Font.Medium
                         color: Appearance.colors.colSubtext
                     }
-                    SettingsAction {
+                    Settings.SettingsAction {
                         id: row
                         readonly property string detail: root.entryDetail(choice.modelData)
-                        readonly property bool chosen: choice.modelData.id === root.currentId
+                        readonly property bool chosen: root.checkedIds !== null ? root.checkedIds.includes(choice.modelData.id) : choice.modelData.id === root.currentId
                         objectName: "picker-" + choice.modelData.id
                         width: choice.width
                         implicitHeight: detail ? 52 : 44
                         text: choice.modelData.name
                         Accessible.description: detail
                         Accessible.selected: chosen
+                        Accessible.role: root.checkedIds !== null ? Accessible.CheckBox : Accessible.Button
+                        Accessible.checkable: root.checkedIds !== null
+                        Accessible.checked: root.checkedIds !== null && chosen
                         buttonRadius: Appearance.rounding.small
                         colBackground: choice.ListView.isCurrentItem ? Appearance.colors.colSecondaryContainer : "transparent"
                         colBackgroundHover: Appearance.colors.colLayer1Hover
                         onClicked: root.choose(choice.index)
                         contentItem: RowLayout {
                             spacing: 10
-                            AppChoiceIcon {
+                            Apps.AppChoiceIcon {
                                 icon: choice.modelData.icon ?? ""
                                 symbol: choice.modelData.symbol ?? ""
                             }
@@ -182,7 +192,12 @@ SettingsPanePopup {
                                     color: Appearance.colors.colSubtext
                                 }
                             }
-                            MaterialSymbol { visible: row.chosen; text: "check"; iconSize: 19; color: Appearance.colors.colPrimary }
+                            MaterialSymbol {
+                                visible: root.checkedIds !== null || row.chosen
+                                text: root.checkedIds === null ? "check" : row.chosen ? "check_box" : "check_box_outline_blank"
+                                iconSize: 20
+                                color: row.chosen ? Appearance.colors.colPrimary : Appearance.colors.colSubtext
+                            }
                         }
                     }
                 }

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls as QQC
 import QtQuick.Layouts
 import qs
 import qs.services
@@ -40,14 +41,14 @@ DesktopWidgetCard {
         id: circleButton
         property string buttonIcon
         property bool primary: false
-        property real size: 40
+        property real size: root.px(40)
         implicitWidth: size
         implicitHeight: size
         buttonRadius: Appearance.rounding.full
         colBackground: circleButton.primary ? root.colAccent : root.colLayer
         colBackgroundHover: ColorUtils.mix(circleButton.colBackground, root.colOnCard, 0.85)
         colRipple: ColorUtils.mix(circleButton.colBackground, root.colOnCard, 0.7)
-        contentItem: MaterialSymbol {
+        contentItem: ScalableSymbol {
             horizontalAlignment: Text.AlignHCenter
             text: circleButton.buttonIcon
             iconSize: circleButton.size * 0.5
@@ -58,47 +59,77 @@ DesktopWidgetCard {
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: 12
+        spacing: root.px(12)
 
-        Item { // Width of the widget
-            implicitWidth: 248
-            implicitHeight: 0
+        RowLayout {
+            visible: root.illustrated
+            Layout.fillWidth: true
+            EditableTime {
+                id: compactTime
+                Layout.fillWidth: true
+                seconds: root.secondsLeft; pixelSize: root.px(41); fontFamily: Appearance.font.family.numbers; color: root.colOnCard
+                onTimeEntered: seconds => TimerService.setPomodoroTime(seconds)
+                onEditingChanged: GlobalStates.desktopWidgetEditing = editing
+                Component.onDestruction: if (editing) GlobalStates.desktopWidgetEditing = false
+            }
+            CircleButton {
+                buttonIcon: root.running ? "pause" : "play_arrow"
+                Accessible.name: root.running ? Translation.tr("Pause") : Translation.tr("Start")
+                onClicked: TimerService.togglePomodoro()
+            }
+            WidgetCardAction {
+                card: root; label: Translation.tr("Pomodoro"); buttonIcon: "more_vert"
+                onClicked: timerMenu.open()
+                QQC.Menu {
+                    id: timerMenu
+                    QQC.MenuItem { text: Translation.tr("Reset"); onTriggered: TimerService.resetPomodoro() }
+                    QQC.MenuItem { text: TimerService.pomodoroBreak ? Translation.tr("Skip the break") : Translation.tr("Skip to the break"); onTriggered: TimerService.skipPomodoro() }
+                    QQC.MenuItem { text: Translation.tr("5 minutes more"); enabled: root.idle; onTriggered: root.setMinutes(Math.round(root.lapDuration / 60) + 5) }
+                    QQC.MenuItem { text: Translation.tr("5 minutes less"); enabled: root.idle; onTriggered: root.setMinutes(Math.round(root.lapDuration / 60) - 5) }
+                }
+            }
+        }
+        Rectangle {
+            visible: root.illustrated
+            Layout.fillWidth: true; implicitHeight: root.px(5); radius: root.px(3); color: root.colLayer
+            Rectangle { width: parent.width * Math.min(1, Math.max(0, 1 - root.progress)); height: parent.height; radius: parent.radius; color: root.colAccent }
         }
 
         RowLayout { // Header
+            visible: !root.illustrated
             Layout.fillWidth: true
-            spacing: 8
-            MaterialSymbol {
+            spacing: root.px(8)
+            ScalableSymbol {
                 text: "timer"
-                iconSize: 20
+                iconSize: root.px(20)
                 fill: 1
                 color: root.colAccent
             }
-            StyledText {
+            ScalableText {
                 Layout.fillWidth: true
                 text: Translation.tr("Pomodoro")
-                font.pixelSize: Appearance.font.pixelSize.normal
+                font.pixelSize: root.px(Appearance.font.pixelSize.normal)
                 font.weight: Font.DemiBold
                 color: root.colOnCard
             }
             Rectangle { // Phase
-                implicitHeight: 26
-                implicitWidth: phaseRow.implicitWidth + 18
+                implicitHeight: root.px(26)
+                implicitWidth: phaseRow.implicitWidth + root.px(18)
                 radius: Appearance.rounding.full
                 color: root.colLayer
                 RowLayout {
                     id: phaseRow
                     anchors.centerIn: parent
-                    spacing: 4
-                    MaterialSymbol {
+                    spacing: root.px(4)
+                    ScalableSymbol {
                         text: root.phaseIcon
-                        iconSize: 15
+                        iconSize: root.px(15)
                         fill: 1
                         color: root.colOnCard
                     }
-                    StyledText {
+                    ScalableText {
                         text: root.phaseName
-                        font.pixelSize: Appearance.font.pixelSize.smaller
+                        font.pixelSize: root.px(Appearance.font.pixelSize.smaller)
                         color: root.colOnCard
                     }
                 }
@@ -106,13 +137,14 @@ DesktopWidgetCard {
         }
 
         Item { // Ring with the time, ±5 min while idle
+            visible: !root.illustrated
             Layout.fillWidth: true
-            implicitHeight: 168
+            implicitHeight: root.px(168)
 
             CircularProgress {
                 anchors.centerIn: parent
-                implicitSize: 168
-                lineWidth: 10
+                implicitSize: root.px(168)
+                lineWidth: root.px(10)
                 value: root.progress
                 colPrimary: root.colAccent
                 colSecondary: root.colLayer
@@ -125,17 +157,17 @@ DesktopWidgetCard {
                     id: timeEdit
                     Layout.alignment: Qt.AlignHCenter
                     seconds: root.secondsLeft
-                    pixelSize: 38
+                    pixelSize: root.px(38)
                     fontFamily: Appearance.font.family.numbers
                     color: root.colOnCard
                     onTimeEntered: seconds => TimerService.setPomodoroTime(seconds)
                     onEditingChanged: GlobalStates.desktopWidgetEditing = timeEdit.editing
                     Component.onDestruction: if (timeEdit.editing) GlobalStates.desktopWidgetEditing = false
                 }
-                StyledText {
+                ScalableText {
                     Layout.alignment: Qt.AlignHCenter
                     text: Translation.tr("Cycle %1 of %2").arg(TimerService.pomodoroCycle + 1).arg(TimerService.cyclesBeforeLongBreak)
-                    font.pixelSize: Appearance.font.pixelSize.smaller
+                    font.pixelSize: root.px(Appearance.font.pixelSize.smaller)
                     color: root.colOnCardVariant
                 }
             }
@@ -144,7 +176,7 @@ DesktopWidgetCard {
                     left: parent.left
                     verticalCenter: parent.verticalCenter
                 }
-                size: 34
+                size: root.px(34)
                 opacity: root.idle ? 1 : 0
                 visible: opacity > 0
                 Behavior on opacity {
@@ -161,7 +193,7 @@ DesktopWidgetCard {
                     right: parent.right
                     verticalCenter: parent.verticalCenter
                 }
-                size: 34
+                size: root.px(34)
                 opacity: root.idle ? 1 : 0
                 visible: opacity > 0
                 Behavior on opacity {
@@ -177,25 +209,25 @@ DesktopWidgetCard {
 
         RowLayout { // Presets while idle
             Layout.alignment: Qt.AlignHCenter
-            visible: root.idle
-            spacing: 4
+            visible: root.idle && !root.illustrated
+            spacing: root.px(4)
             Repeater {
                 model: root.presets
                 delegate: RippleButton {
                     id: presetButton
                     required property int modelData
                     readonly property bool selected: Math.round(root.lapDuration / 60) === modelData
-                    implicitWidth: 52
-                    implicitHeight: 30
+                    implicitWidth: root.px(52)
+                    implicitHeight: root.px(30)
                     buttonRadius: Appearance.rounding.full
                     colBackground: selected ? root.colAccent : root.colLayer
                     colBackgroundHover: ColorUtils.mix(presetButton.colBackground, root.colOnCard, 0.85)
                     colRipple: ColorUtils.mix(presetButton.colBackground, root.colOnCard, 0.7)
                     onClicked: root.setMinutes(modelData)
-                    contentItem: StyledText {
+                    contentItem: ScalableText {
                         horizontalAlignment: Text.AlignHCenter
                         text: Translation.tr("%1 min").arg(presetButton.modelData)
-                        font.pixelSize: Appearance.font.pixelSize.smaller
+                        font.pixelSize: root.px(Appearance.font.pixelSize.smaller)
                         color: presetButton.selected ? root.colOnAccent : root.colOnCard
                     }
                 }
@@ -203,8 +235,9 @@ DesktopWidgetCard {
         }
 
         RowLayout { // Controls
+            visible: !root.illustrated
             Layout.alignment: Qt.AlignHCenter
-            spacing: 10
+            spacing: root.px(10)
             CircleButton {
                 buttonIcon: "restart_alt"
                 enabled: !root.idle || TimerService.pomodoroCycle > 0 || TimerService.pomodoroBreak
@@ -215,8 +248,8 @@ DesktopWidgetCard {
             }
             RippleButton {
                 id: playButton
-                implicitHeight: 48
-                implicitWidth: playRow.implicitWidth + 36
+                implicitHeight: root.px(48)
+                implicitWidth: playRow.implicitWidth + root.px(36)
                 buttonRadius: Appearance.rounding.full
                 colBackground: root.colAccent
                 colBackgroundHover: ColorUtils.mix(root.colAccent, root.colOnCard, 0.85)
@@ -226,16 +259,16 @@ DesktopWidgetCard {
                     RowLayout {
                         id: playRow
                         anchors.centerIn: parent
-                        spacing: 6
-                        MaterialSymbol {
+                        spacing: root.px(6)
+                        ScalableSymbol {
                             text: root.running ? "pause" : "play_arrow"
-                            iconSize: 24
+                            iconSize: root.px(24)
                             fill: 1
                             color: root.colOnAccent
                         }
-                        StyledText {
+                        ScalableText {
                             text: root.running ? Translation.tr("Pause") : root.idle ? Translation.tr("Start") : Translation.tr("Resume")
-                            font.pixelSize: Appearance.font.pixelSize.normal
+                            font.pixelSize: root.px(Appearance.font.pixelSize.normal)
                             font.weight: Font.Medium
                             color: root.colOnAccent
                         }

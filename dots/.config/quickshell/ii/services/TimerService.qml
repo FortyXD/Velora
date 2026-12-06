@@ -102,7 +102,7 @@ Singleton {
 
     Timer {
         id: pomodoroTimer
-        interval: 200
+        interval: 1000
         running: root.pomodoroRunning
         repeat: true
         onTriggered: refreshPomodoro()

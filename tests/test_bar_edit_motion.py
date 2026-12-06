@@ -33,6 +33,7 @@ QtObject {
     property Component widget: Component { Item { property var host; implicitWidth: 54; implicitHeight: 30 } }
 }''',
         }
-        output = pages.SettingsPagesTests().run_driver(driver.replace('BarLayoutView {', 'TestBarLayout {'), page_sources=sources)
+        output = pages.SettingsPagesTests().run_driver(driver.replace('BarLayoutView {', 'TestBarLayout {'), page_sources=sources,
+                                                      screen_size=(900, 650))
         self.assertIn('DRIVER_PASS', output, output[-4500:])
         self.assertNotRegex(output, r'CHECK_FAIL|Binding loop|ReferenceError|TypeError|Cannot assign|Unable to assign')

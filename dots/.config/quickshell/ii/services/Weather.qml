@@ -25,7 +25,8 @@ Singleton {
     readonly property bool automatic: root.options.enableGPS
     readonly property bool useUSCS: root.options.useUSCS
     // Something shows the weather; nothing is fetched otherwise
-    readonly property bool wanted: root.options.enable || Config.options.background.widgets.weather.enable || LockLayout.items.weather.show
+    property int desktopUsers: 0
+    readonly property bool wanted: root.options.enable || root.desktopUsers > 0 || LockLayout.items.weather.show
         || SidebarLayout.uses("weather")
 
     property string status: "loading" // "loading", "ready", "error"
@@ -624,6 +625,8 @@ Singleton {
         }, null, 2));
     }
 
+    // Recover the last location at startup. Reuse displayed measurements only if the cache matches
+    // the requested units.
     function restore(text) {
         let cache = null;
         try {

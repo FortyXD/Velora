@@ -25,10 +25,9 @@ MiniScreen {
         : root.dockConfig.hoverToReveal ? "hover" : "empty"
     readonly property real bu: mockup.bu
     readonly property real gapsIn: HyprlandSettings.get("general:gaps_in", 4) * root.bu
-    readonly property real gapsOut: HyprlandSettings.get("general:gaps_out", 5) * root.bu
+    readonly property real gapsOut: HyprlandSettings.windowMode === "tiling" ? HyprlandSettings.get("general:gaps_out", 5) * root.bu : 0
     readonly property real borderSize: HyprlandSettings.get("general:border_size", 1)
     readonly property real rounding: HyprlandSettings.get("decoration:rounding", 12) * root.bu
-    readonly property string tiling: HyprlandSettings.get("general:layout", "dwindle")
 
     // The dock, sized like the real one relative to the screen
     readonly property real dockScale: root.width / 1100
@@ -57,23 +56,44 @@ MiniScreen {
     readonly property var windowRects: {
         if (root.dockMode === "empty") return []; // The dock only shows on an empty workspace
         const a = root.area;
-        const between = root.gapsIn * 2;
-        if (root.tiling === "master") {
-            const masterWidth = (a.width - between) * 0.56;
-            const stackHeight = (a.height - between) / 2;
-            const stackX = a.x + masterWidth + between;
-            return [
-                Qt.rect(a.x, a.y, masterWidth, a.height),
-                Qt.rect(stackX, a.y, a.width - masterWidth - between, stackHeight),
-                Qt.rect(stackX, a.y + stackHeight + between, a.width - masterWidth - between, stackHeight),
-            ];
+        const frame = (x, y, w, h) => Qt.rect(a.x + x * a.width, a.y + y * a.height, w * a.width, h * a.height);
+        if (HyprlandSettings.windowBehavior === "floating")
+            return [frame(0.08, 0.08, 0.55, 0.56), frame(0.32, 0.35, 0.59, 0.56)];
+        if (HyprlandSettings.windowBehavior === "canvas")
+            return [frame(0.03, 0.17, 0.29, 0.35), frame(0.38, 0.03, 0.48, 0.46), frame(0.55, 0.62, 0.38, 0.31)];
+
+        const between = Math.min(root.gapsIn * 2, a.width / 4, a.height / 4);
+        if (HyprlandSettings.windowBehavior === "master") {
+            const share = HyprlandSettings.get("master:mfact", 0.55);
+            let side = HyprlandSettings.get("master:orientation", "left");
+            if (side === "center" && HyprlandSettings.get("master:slave_count_for_center_master", 2) > 2)
+                side = HyprlandSettings.get("master:center_master_fallback", "left");
+            if (side === "center") {
+                const master = (a.width - 2 * between) * share;
+                const stack = (a.width - 2 * between - master) / 2;
+                return [Qt.rect(a.x + stack + between, a.y, master, a.height),
+                        Qt.rect(a.x, a.y, stack, a.height),
+                        Qt.rect(a.x + a.width - stack, a.y, stack, a.height)];
+            }
+            const stackedVertically = side === "left" || side === "right";
+            const length = stackedVertically ? a.width : a.height;
+            const cross = stackedVertically ? a.height : a.width;
+            const master = (length - between) * share;
+            const stack = length - between - master;
+            const first = side === "left" || side === "top";
+            const start = first ? master + between : 0;
+            const half = (cross - between) / 2;
+            const tile = (x, y, w, h) => stackedVertically ? Qt.rect(a.x + x, a.y + y, w, h) : Qt.rect(a.x + y, a.y + x, h, w);
+            return [tile(first ? 0 : stack + between, 0, master, cross),
+                    tile(start, 0, stack, half), tile(start, half + between, stack, half)];
         }
-        const half = (a.width - between) / 2;
+        const half = (a.width - between) * HyprlandSettings.get("dwindle:default_split_ratio", 1) / 2;
+        const stack = a.width - between - half;
         const quarter = (a.height - between) / 2;
         return [
             Qt.rect(a.x, a.y, half, a.height),
-            Qt.rect(a.x + half + between, a.y, half, quarter),
-            Qt.rect(a.x + half + between, a.y + quarter + between, half, quarter),
+            Qt.rect(a.x + half + between, a.y, stack, quarter),
+            Qt.rect(a.x + half + between, a.y + quarter + between, stack, quarter),
         ];
     }
 
@@ -115,7 +135,7 @@ MiniScreen {
                     model: Math.max(0, Math.min(5, Math.floor((windowBox.height - 20) / 14)))
                     delegate: Rectangle {
                         required property int index
-                        width: (windowBox.width - 20) * (index === 0 ? 0.45 : 0.85 - 0.12 * (index % 3))
+                        width: Math.max(0, windowBox.width - 20) * (index === 0 ? 0.45 : 0.85 - 0.12 * (index % 3))
                         height: index === 0 ? 7 : 5
                         radius: 3
                         color: ColorUtils.transparentize(Appearance.colors.colOnLayer1, index === 0 ? 0.6 : 0.82)

@@ -37,25 +37,24 @@ DesktopWidgetCard {
 
     ColumnLayout {
         anchors.fill: parent
-        implicitWidth: 7 * 36 + 6 * 2
-        spacing: 8
+        spacing: root.px(8)
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: 4
+            spacing: root.px(4)
             RippleButton {
                 id: titleButton
                 Layout.fillWidth: true
-                implicitHeight: 34
-                leftPadding: 8
+                implicitHeight: root.px(34)
+                leftPadding: root.px(8)
                 buttonRadius: Appearance.rounding.full
                 colBackgroundHover: root.colLayer
                 colRipple: root.colLayer
                 onClicked: root.monthShift = 0
-                contentItem: StyledText {
+                contentItem: ScalableText {
                     text: `${root.monthShift !== 0 ? "• " : ""}${root.viewingDate.toLocaleDateString(Qt.locale(), "MMMM yyyy")}`
                     elide: Text.ElideRight
-                    font.pixelSize: Appearance.font.pixelSize.normal
+                    font.pixelSize: root.px(Appearance.font.pixelSize.normal)
                     font.weight: Font.DemiBold
                     color: root.colOnCard
                 }
@@ -68,16 +67,16 @@ DesktopWidgetCard {
                 delegate: RippleButton {
                     id: stepButton
                     required property var modelData
-                    implicitWidth: 34
-                    implicitHeight: 34
+                    implicitWidth: root.px(34)
+                    implicitHeight: root.px(34)
                     buttonRadius: Appearance.rounding.full
                     colBackgroundHover: root.colLayer
                     colRipple: root.colLayer
                     onClicked: root.monthShift += modelData.step
-                    contentItem: MaterialSymbol {
+                    contentItem: ScalableSymbol {
                         horizontalAlignment: Text.AlignHCenter
                         text: stepButton.modelData.icon
-                        iconSize: 20
+                        iconSize: root.px(20)
                         color: root.colOnCard
                     }
                 }
@@ -87,18 +86,18 @@ DesktopWidgetCard {
         GridLayout {
             Layout.alignment: Qt.AlignHCenter
             columns: 7
-            columnSpacing: 2
-            rowSpacing: 2
+            columnSpacing: root.px(2)
+            rowSpacing: root.px(2)
 
             Repeater {
                 model: root.weekDayNames
-                delegate: StyledText {
+                delegate: ScalableText {
                     required property string modelData
                     required property int index
-                    Layout.preferredWidth: 36
+                    Layout.preferredWidth: root.px(36)
                     horizontalAlignment: Text.AlignHCenter
                     text: modelData
-                    font.pixelSize: Appearance.font.pixelSize.smaller
+                    font.pixelSize: root.px(Appearance.font.pixelSize.smaller)
                     font.weight: Font.DemiBold
                     color: (root.highlightWeekends && index >= 5) ? root.colAccent : root.colOnCardVariant
                 }
@@ -113,22 +112,22 @@ DesktopWidgetCard {
                     readonly property bool isToday: cell.today === 1
                     readonly property bool inMonth: cell.today !== -1
                     readonly property bool weekend: index % 7 >= 5
-                    Layout.preferredWidth: 36
-                    Layout.preferredHeight: 32
+                    Layout.preferredWidth: root.px(36)
+                    Layout.preferredHeight: root.px(32)
 
                     Rectangle {
                         anchors.centerIn: parent
-                        width: 32
-                        height: 32
+                        width: root.px(32)
+                        height: root.px(32)
                         radius: width / 2
                         visible: dayCell.isToday
                         color: root.colAccent
                     }
-                    StyledText {
+                    ScalableText {
                         anchors.centerIn: parent
                         text: dayCell.cell.day
                         font.family: Appearance.font.family.numbers
-                        font.pixelSize: Appearance.font.pixelSize.small
+                        font.pixelSize: root.px(Appearance.font.pixelSize.small)
                         font.weight: dayCell.isToday ? Font.Bold : Font.Normal
                         color: dayCell.isToday ? root.colOnAccent
                             : (root.highlightWeekends && dayCell.weekend && dayCell.inMonth) ? root.colAccent
