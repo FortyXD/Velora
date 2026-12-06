@@ -1363,7 +1363,10 @@ def link_configuration(args, without):
             fields = ", ".join(f"{key} = {json.dumps(value)}" for key, value in keyboard.items())
             journal_file(journal, migrated, content="hl.config({ input = { " + fields + " } })\n")
         if compositor := system_tool("Hyprland"):
-            run([compositor, "--verify-config", "--config", hypr / "hyprland.lua"], capture=True, timeout=30)
+            # Config verification also runs during a TTY or headless install.
+            with tempfile.TemporaryDirectory(prefix="velora-check-") as runtime_dir:
+                run([compositor, "--verify-config", "--config", hypr / "hyprland.lua"],
+                    env=dict(os.environ, XDG_RUNTIME_DIR=runtime_dir), capture=True, timeout=30)
             print("Hyprland verified the installed configuration.")
         register_installation(journal, args, without)
     except (Exception, KeyboardInterrupt):

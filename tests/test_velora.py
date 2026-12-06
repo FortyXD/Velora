@@ -1028,7 +1028,7 @@ class InstallerTests(IsolatedTest):
             kwargs["capture"] = True
             return real_run(command, **kwargs)
 
-        with patch.dict(os.environ, {"VELORA_TARGET_HOME": str(self.home)}), patch.object(velora, "run", side_effect=run), \
+        with patch.dict(os.environ, {"VELORA_TARGET_HOME": str(self.home), "XDG_RUNTIME_DIR": ""}), patch.object(velora, "run", side_effect=run), \
                 patch.object(velora.Path, "home", return_value=self.home):
             with patch.object(velora, "ROOT", self.repo):
                 velora.link_configuration(velora.parser().parse_args(["install", "--no-reload"]), [])
