@@ -6,6 +6,7 @@ import Quickshell
 
 import qs.modules.common.models.hyprland
 
+// Toggle the bundled screen shader through Hyprland. The compositor applies it to the output.
 Singleton {
     id: root
 

@@ -32,8 +32,7 @@ BarIconButton {
         if (item.hasMenu) menu.open()
     }
 
-    // This is lazy, but it's not like tray menus on Windoes are consistent...
-    // TODO: Figure out how to do cascading menus then use a custom menu
+    // Let Quickshell anchor the item's own menu, including its cascading submenus.
     QsMenuAnchor {
         id: menu
         menu: root.item.menu

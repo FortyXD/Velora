@@ -213,6 +213,8 @@ async fn follow_login_state(service: Arc<Service>, system: Connection) {
     }
 }
 
+/// Validate one input frame and route it to the service. Asynchronous snapshots and replies share
+/// the output channel.
 fn handle_line(line: &str, service: &Arc<Service>, out: &mpsc::UnboundedSender<String>) {
     let request: Request = match serde_json::from_str(line) {
         Ok(request) => request,

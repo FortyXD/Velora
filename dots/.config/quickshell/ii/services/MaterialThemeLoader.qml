@@ -141,6 +141,8 @@ Singleton {
         interval: ThemeTransition.presetTransition && ThemeTransition.phase === "holding" ? 10 : 80
         onTriggered: root.flushColors()
     }
+    // Hold the new palette while its wallpaper is loading so a panel never flashes the next theme
+    // over the old background.
     function flushColors() {
         const forWallpaper = root.pendingForWallpaper || root.wallpaperChange || WallpaperTransition.changing;
         if (root.pendingColors.length === 0 || (forWallpaper && WallpaperTransition.loading)) return;

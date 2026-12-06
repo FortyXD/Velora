@@ -1,3 +1,6 @@
+//! Route selected files to document, image and media conversions and report results through the
+//! Toolbox job stream.
+
 use super::{extension_of, identify, media, Args, Events};
 use crate::{apps::which, subprocess};
 use anyhow::{anyhow, bail, ensure, Context, Result};

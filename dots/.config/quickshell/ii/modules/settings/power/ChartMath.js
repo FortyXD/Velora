@@ -22,6 +22,8 @@ function domain(points, metric) {
     const pad = Math.max(0.1, (high - low) * 0.15);
     return [Math.max(0, Math.floor((low - pad) * 10) / 10), Math.ceil((high + pad) * 10) / 10];
 }
+// Split the series at missing observations and sample gaps so the chart cannot draw a continuous
+// line through missing history.
 function segments(points, metric) {
     const key = keyFor(metric);
     const result = [];

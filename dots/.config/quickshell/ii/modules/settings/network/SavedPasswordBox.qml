@@ -36,6 +36,8 @@ ColumnLayout {
             : Translation.tr(error.message);
     }
 
+    // A profile can change while its secret is being fetched. Only deliver replies from the current
+    // request generation.
     function request(method, onSuccess): void {
         if (!root.uuid || root.busy) return;
         const generation = root.requestGeneration;

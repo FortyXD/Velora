@@ -1,3 +1,6 @@
+//! Serve Lens over a per-user Unix socket. The bridge subcommand forwards Quickshell's stdin and
+//! stdout to the running service.
+
 use anyhow::{Context, Result};
 use serde_json::{json, Value};
 use std::{
@@ -45,6 +48,8 @@ fn socket_path() -> Result<PathBuf> {
     Ok(dir.join("search.sock"))
 }
 
+/// Dispatch a bridge request. Changing session state and supplying the app inventory require the
+/// controlling shell connection.
 async fn request(
     engine: &Arc<Engine>,
     method: &str,

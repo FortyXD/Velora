@@ -54,6 +54,7 @@ Scope {
                 }
             }
 
+            // The panel stays loaded until the content's close animation signals completion.
             ActionCenterContent {
                 id: content
                 anchors.fill: parent

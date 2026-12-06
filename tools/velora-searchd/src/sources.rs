@@ -1,3 +1,5 @@
+//! Walk eligible roots to identify large trees that need a user decision before Lens indexes them.
+
 use crate::config::{Config, SourceFilter, SourceReview};
 use anyhow::Result;
 use std::path::Path;

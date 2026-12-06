@@ -45,6 +45,8 @@ Singleton {
         daemon.write(JSON.stringify({ id, method, params: params ?? {} }) + "\n");
     }
 
+    // Finish every outstanding request when the pipe closes. The next daemon instance starts with a
+    // fresh callback table.
     function failPending(): void {
         const waiting = root.pending;
         root.pending = ({});

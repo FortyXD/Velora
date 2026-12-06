@@ -7,6 +7,8 @@ QtObject {
     property var frames: new Map()
     property int revision: 0
 
+    // A cover depends on the preset contents and the monitor geometry. Include both so an edit or a
+    // move to another output gets a fresh preview.
     function key(preset, monitor) {
         return revision + "/" + preset.id + "/" + Qt.md5(JSON.stringify(preset))
             + "/" + monitor.logicalWidth + "x" + monitor.logicalHeight + "/" + (monitor.output?.name ?? "");

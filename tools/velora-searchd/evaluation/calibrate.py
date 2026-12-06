@@ -11,6 +11,7 @@ import numpy as np
 
 
 def main(models, output):
+    """Fit the ranking model on evaluation data and write the model and its measured quality."""
     directory = Path(__file__).resolve().parent
     spec = importlib.util.spec_from_file_location("lens_worker", directory.parent / "python/worker.py")
     worker = importlib.util.module_from_spec(spec)

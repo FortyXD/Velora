@@ -74,6 +74,7 @@ Singleton {
         if (!powerProbe.running) powerProbe.running = true;
     }
 
+    // Serialize GPU mode requests and apply a cooldown while the daemon updates its pending mode.
     function setMode(nextMode) {
         if (setModeProc.running || root.setModeCooldownActive())
             return;
@@ -106,6 +107,8 @@ Singleton {
         onExited: code => { if (code !== 0) root.powerState = "unknown"; }
     }
     property double lastModeProbe: 0
+    // Refresh the mode inventory at most once every 30 seconds from this polling path. The power
+    // probe can run more frequently.
     function refreshPower() {
         if (!busy && Date.now() - lastModeProbe >= 30000) refresh();
         else if (!powerProbe.running) powerProbe.running = true;

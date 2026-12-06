@@ -26,6 +26,7 @@ def command(args, data=None, timeout=25):
 
 
 def picture(raw):
+    """Decode an oriented image and return the thumbnail and image features used by the indexer."""
     from PIL import Image, ImageOps, ImageStat
     Image.MAX_IMAGE_PIXELS = 40_000_000
     im = ImageOps.exif_transpose(Image.open(io.BytesIO(raw))).convert("RGB")
@@ -49,6 +50,7 @@ def picture(raw):
 
 
 def extract(kind):
+    """Decode the single mounted input into bounded index chunks. Video replies can include an offset for the next batch."""
     resource.setrlimit(resource.RLIMIT_AS, (1536 * 1024 * 1024,) * 2)
     resource.setrlimit(resource.RLIMIT_CPU, (110, 110))
     if kind == "pdf":
@@ -83,6 +85,7 @@ def extract(kind):
 
 
 class Models:
+    """Cache tokenizers and inference sessions for the lifetime of an unlocked search worker."""
     def __init__(self):
         self.sessions = {}
         self.tokenizers = {}
@@ -94,6 +97,7 @@ class Models:
         self.metadata_cache = OrderedDict()
 
     def session(self, name):
+        """Verify the ONNX file against its manifest before caching a CPU inference session for this worker."""
         import onnxruntime as ort
         ort.disable_telemetry_events()
         if name not in self.sessions:
@@ -111,6 +115,7 @@ class Models:
         return self.sessions[name]
 
     def tokenizer(self, name):
+        """Verify the tokenizer from the model manifest and configure padding before caching it."""
         from tokenizers import Tokenizer
         if name not in self.tokenizers:
             relative = f"{name}-tokenizer.json"
@@ -149,6 +154,7 @@ class Models:
         return self.session("siglip-image").run(None, {"pixel_values": np.stack(arrays)})[0].tolist()
 
     def call(self, req):
+        """Dispatch an inference request and return the vectors, scores or metadata comparison for its method."""
         method = req["method"]
         if method == "metadata":
             import numpy as np

@@ -338,6 +338,8 @@ Singleton {
             }
         }
     }
+    // Delay withdrawal while the group animates away. Cancel individual timeouts so they cannot
+    // remove the same rows mid-animation.
     function discardAfter(ids, delay) {
         if (delay <= 0) {
             for (const id of ids) root.discardNotification(id);

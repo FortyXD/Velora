@@ -1,3 +1,6 @@
+//! Resolve recording inputs and track the audio modules created for a recording so cleanup can
+//! release them.
+
 use super::control::{command, Options, Owner};
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};

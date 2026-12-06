@@ -10,6 +10,8 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
 
+// Expose picker and random-wallpaper actions to shortcuts and IPC. Wallpapers owns the current
+// directory and selection.
 Scope {
     id: root
 

@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
 
+// Handle the translation shortcut and IPC, then show the selection UI on the available screens.
 Scope {
     id: root
 

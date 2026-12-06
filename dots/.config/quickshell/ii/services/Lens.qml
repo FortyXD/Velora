@@ -122,6 +122,8 @@ Singleton {
         }
     }
 
+    // Send a JSON line through the search bridge. A return value of zero means the bridge could not
+    // accept the request.
     function call(method, params, done) {
         if (!ready) { if (done) done(null); return 0; }
         const id = nextId++;
@@ -130,6 +132,8 @@ Singleton {
         return id;
     }
 
+    // Invalidate visible and pending results when the index locks. Resume the current query after
+    // it opens again.
     function acceptStatus(value) {
         if (!value) return;
         const wasLocked = status.locked;
@@ -146,6 +150,7 @@ Singleton {
         call("status", {}, value => root.acceptStatus(value));
     }
 
+    // Only the main panel publishes lock, idle, battery and assistant state to the indexer.
     function context() {
         if (!mainShell || !ready) return;
         if (GlobalStates.screenLocked) { results = []; query = ""; queryGeneration++; semanticRequest = 0; semanticDelay.stop(); }
@@ -154,6 +159,8 @@ Singleton {
         });
     }
 
+    // Send the launcher's desktop entries in bounded batches. An empty inventory still needs both
+    // begin and end markers.
     function syncApps() {
         if (!mainShell || !ready || status.locked) return;
         const apps = AppSearch.list.map(app => ({id: app.id, name: app.name, comment: app.comment, genericName: app.genericName, keywords: app.keywords.join(" ")}));
@@ -172,6 +179,8 @@ Singleton {
         call("cancel", {});
     }
 
+    // Fetch lexical hits immediately and delay semantic ranking until typing settles. The
+    // generation ties each reply to its query.
     function search(text) {
         semanticRequest = 0;
         for (const id of searchIds) delete pending[id];

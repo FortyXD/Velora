@@ -5,10 +5,10 @@ import Quickshell
 import Quickshell.Hyprland
 
 /**
- * Manages a HyprlandFocusGrab that's to be shared by all windows.
- * "Persistent" is for windows that should always be included but not closed on dismiss, like bar and onscreen keyboard.
- * "Dismissable" is for stuff like sidebars
- */ 
+ * Coordinates a single Hyprland focus grab across panel windows. Sidebars
+ * register while open. Persistent surfaces such as the bar can participate
+ * in later grabs after a sidebar has closed.
+ */
 Singleton {
     id: root
 
@@ -17,6 +17,7 @@ Singleton {
     property list<var> persistent: []
     property list<var> dismissable: []
 
+    // Clear the dismissable list and notify its owners. Persistent windows stay registered.
     function dismiss() {
         root.dismissable = [];
         root.dismissed();

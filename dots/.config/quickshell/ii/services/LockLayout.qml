@@ -157,6 +157,8 @@ Singleton {
             "media": { "show": false }, "weather": { "show": false }, "notifications": { "show": false }, "timer": { "show": false } } }
     ]
 
+    // Apply the preset's overrides on top of a normalized layout so unspecified elements retain
+    // their settings.
     function applyPreset(presetId) {
         const preset = root.presets.find(p => p.id === presetId);
         if (!preset) return;

@@ -17,6 +17,8 @@ Singleton {
 
     function ensureKeyring() { if (!KeyringStorage.loaded && !KeyringStorage.fetching) KeyringStorage.fetchKeyringData(); }
     function keyId(provider, endpoint) { return provider === "custom" ? "custom-" + Qt.md5(endpoint).slice(0,16) : provider; }
+    // Validate the endpoint and model first. When a new key is supplied, publish the connection
+    // only after the keyring write succeeds.
     function saveConnection(providerId, name, model, endpoint, key, editingId) {
         if (saving) return false;
         problem = ""; notice = "";

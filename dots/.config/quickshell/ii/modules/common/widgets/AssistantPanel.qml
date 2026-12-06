@@ -7,6 +7,8 @@ import qs.services
 import qs.modules.common
 import qs.modules.ii.sidebarLeft.aiChat
 
+// Present the active assistant task and its approval or follow-up controls. Assistant.qml owns
+// the request lifetime.
 ColumnLayout {
     id: root
     signal searchRequested()

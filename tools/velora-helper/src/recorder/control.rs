@@ -1,3 +1,6 @@
+//! Coordinate selection, recorder startup, stop requests and cleanup. The owner tracks the
+//! processes and resources belonging to one recording.
+
 use super::{audio, default_directory, identity, read_state, status};
 use crate::{apps::which, args::Args, subprocess};
 use anyhow::{anyhow, bail, ensure, Context, Result};

@@ -6,6 +6,8 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
+// Run the recognition script for the selected audio source and translate its output into the last
+// recognized track.
 Singleton {
     id: root
 

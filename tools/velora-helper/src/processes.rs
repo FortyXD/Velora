@@ -1,6 +1,7 @@
-//! Port of scripts/system/top-apps.sh: this user's processes with their CPU use, sampled over half a second, and
-//! proportional memory (PSS), which splits shared pages so per-app sums don't count libraries many times.
-//! Prints "N <cpu count>", then "pid<TAB>cpu %<TAB>pss kB<TAB>command" per process.
+//! Sample the current user's process CPU usage over half a second. Proportional
+//! set size (PSS) divides shared pages between processes when totaling app memory.
+//! The first line is `N <cpu count>`. Each subsequent line contains tab-separated
+//! fields for PID, CPU percentage, PSS in kB and command.
 
 use anyhow::Result;
 use std::collections::HashMap;
@@ -10,7 +11,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-/// utime + stime from a /proc/<pid>/stat line, whose command name may itself contain spaces and parentheses.
+/// Read user and system ticks from `/proc/<pid>/stat`. The process name can contain spaces and parentheses.
 pub(crate) fn cpu_ticks(stat: &str) -> Option<u64> {
     let after_name = stat.rsplit_once(')')?.1;
     let mut fields = after_name.split_whitespace();

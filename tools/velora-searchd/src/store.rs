@@ -1,3 +1,6 @@
+//! Own the SQLCipher schema and queries for files, passages, embeddings and activity. Engine
+//! policy decides when this connection may be opened.
+
 use crate::{
     config::{scrub, Config, SourceFilter},
     query::{self, Query},

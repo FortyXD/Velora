@@ -4,6 +4,8 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
+// Remember UI state between shell runs in states.json. The compositor instance signature lets
+// consumers recognize a new login session.
 Singleton {
     id: root
     property alias states: persistentStatesJsonAdapter

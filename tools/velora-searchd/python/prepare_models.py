@@ -43,7 +43,9 @@ def download_model(source, name, number, cache):
     lock = threading.RLock()
 
     class ProgressBar(tqdm):
+        """Translate download callbacks into progress records that the setup UI can consume."""
         def display(self, msg=None, pos=None):
+            """Track reconstructed bytes and transferred bytes separately when reporting download progress."""
             nonlocal last_emit, current_bytes, current_transfer
             if getattr(self, "unit", None) != "B":
                 return
@@ -75,6 +77,7 @@ def download_model(source, name, number, cache):
 
 
 def export_models(output, cache=None):
+    """Stage the model bundle, check the exported outputs and install the verified bundle."""
     import numpy as np
     import onnxruntime as ort
     import torch
@@ -82,6 +85,7 @@ def export_models(output, cache=None):
     torch.set_num_threads(2)
 
     class Text(torch.nn.Module):
+        """Export a normalized text embedding using the pooling strategy trained for this model."""
         def __init__(self, model, mean_pool):
             super().__init__()
             self.model = model
@@ -112,6 +116,7 @@ def export_models(output, cache=None):
         manifest = {"format": 1, "sources": SOURCES, "precision": "fp32", "files": {}, "tokenizers": {}}
         verified = 0
         def save(module, inputs, names, name, sequence=False):
+            """Export one graph and compare its CPU inference output with the original PyTorch module."""
             nonlocal verified
             module.eval()
             axes = {n: {0: "batch"} for n in names}

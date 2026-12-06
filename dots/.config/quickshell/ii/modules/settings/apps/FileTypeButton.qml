@@ -46,6 +46,8 @@ SettingsAction {
     function singleLocalFile(event) {
         return event.hasUrls && event.urls.length === 1 && isLocalFile(event.urls[0]);
     }
+    // Resolve the dropped file's MIME type and handler through the same apps helper used for
+    // assignments.
     function inspectFile(url) {
         if (!pageActive || query.running) return;
         failed = !isLocalFile(url);

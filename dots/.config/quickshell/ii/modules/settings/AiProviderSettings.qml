@@ -46,6 +46,8 @@ Item {
         root.editorRequested();
         Qt.callLater(() => model.textField.forceActiveFocus());
     }
+    // Pass the edited provider settings and key to AiConnections, which coordinates saving across
+    // config and keyring.
     function save() {
         AiConnections.saveConnection(providerId, displayName.value, model.value, endpoint.value, apiKey.text,
                                      editingId);

@@ -1,3 +1,6 @@
+//! Decide which local files Lens may read and when background indexing may run. Both source
+//! discovery and result resolution consult these rules.
+
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use serde::{Deserialize, Serialize};
 use std::{

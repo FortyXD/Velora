@@ -1,3 +1,6 @@
+//! Shared types and protocol version used by the assistant's stdio server. A profile holds the
+//! provider configuration for a task.
+
 pub mod desktop;
 pub mod process;
 pub mod provider;

@@ -11,6 +11,8 @@ local function encode(s)
     return (s:gsub(".", function(c) return string.format("%02x", string.byte(c)) end))
 end
 
+-- Decode the original workspace from its parking workspace name so a minimized window can return to
+-- a named or numbered workspace.
 local function origin(name)
     local encoded = name:match("^special:velora%-min%-(%x+)$") or name:match("^special:velora%-desktop%-(%x+)$")
     if encoded and #encoded % 2 == 0 then

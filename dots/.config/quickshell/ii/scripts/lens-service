@@ -1,4 +1,6 @@
 #!/bin/sh
+# Settings uses the setup commands before the daemon or its optional models exist. Other requests go
+# to the installed search binary.
 case "${1:-}" in
     setup-status)
         shift

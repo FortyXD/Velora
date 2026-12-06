@@ -115,6 +115,7 @@ def dry_run(args, password):
 
 
 def main():
+    """Install the package lists supplied by onboarding and record its selected components for updates."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--dry-run", action="store_true")
     for name in ("repo", "aur", "components"):

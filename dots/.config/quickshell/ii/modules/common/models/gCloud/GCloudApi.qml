@@ -36,6 +36,7 @@ NestableObject {
         root.submitWhenReady();
     }
 
+    // Wait for the request and its credentials before passing it to the native cloud-screen helper.
     function submitWhenReady() {
         if (!root.pendingRequest || !GoogleCloud.tokenReady) return;
         const request = root.pendingRequest;

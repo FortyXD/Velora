@@ -1,3 +1,6 @@
+//! Run longer Toolbox subprocesses such as downloads and OCR, forwarding progress to the active
+//! job.
+
 use super::{
     convert::{stem, Destination},
     identify, one, Args, Events,

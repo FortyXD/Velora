@@ -62,6 +62,8 @@ Singleton {
         // Config writes debounce for 50 ms; also let the initiating panel close.
         launchTimer.restart();
     }
+    // Defer the selection UI until the invoking popup can close. Keep the requested audio mode with
+    // the pending region.
     function selectRegion(sound = "") {
         if (active) { stop(); return; }
         root.pendingRegion = true;

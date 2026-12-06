@@ -4,6 +4,8 @@ import Quickshell
 import Quickshell.Services.UPower
 import qs.services
 
+// Resolve Waffle icons to bundled Fluent SVGs and map service values such as signal strength to
+// their icon variants.
 Singleton {
     id: root
 

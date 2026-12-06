@@ -7,6 +7,8 @@ FolderListModel {
     property int currentFolderHistoryIndex: -1
     property bool historyNavigationLock: false
 
+    // Suppress history insertion for the next folder change so Back and Forward can reuse an
+    // existing entry.
     function lockNextNavigation() {
         historyNavigationLock = true;
     }

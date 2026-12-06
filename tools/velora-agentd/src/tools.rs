@@ -1,3 +1,6 @@
+//! Define the tool schemas exposed to the model and validate requests before dispatching them to
+//! the executor.
+
 use crate::{
     process::{self, args},
     transaction, Context as DesktopContext,

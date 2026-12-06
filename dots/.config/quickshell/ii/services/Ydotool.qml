@@ -3,6 +3,7 @@ pragma Singleton
 import qs.modules.common
 import Quickshell
 
+// Translate shell keyboard actions into virtual key press and release events through ydotool.
 Singleton {
     id: root
     property int shiftMode: 0 // 0: off, 1: on, 2: lock

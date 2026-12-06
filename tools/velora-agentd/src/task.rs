@@ -1,3 +1,6 @@
+//! Drive one assistant submission from provider messages through tool decisions to a final reply.
+//! The session carries conversation history between submissions.
+
 use crate::{
     provider::{self, Call},
     tools::{self, Executor},

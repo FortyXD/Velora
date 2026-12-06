@@ -26,6 +26,8 @@ import qs.modules.ii.overlay
 import qs.modules.ii.screenTranslator
 import qs.modules.ii.wallpaperSelector
 
+// Compose the Waffle desktop from its own panels and the Velora panels imported above for shared
+// features.
 Scope {
     PanelLoader { component: WaffleActionCenter {} }
     PanelLoader { component: WaffleBar {} }

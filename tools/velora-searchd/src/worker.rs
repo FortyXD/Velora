@@ -1,3 +1,6 @@
+//! Run extraction and inference in isolated Python processes. One-shot extractors receive a
+//! selected file and the reusable model worker exchanges JSON lines.
+
 use anyhow::{Context, Result};
 use serde_json::Value;
 use std::{
@@ -136,6 +139,8 @@ impl Worker {
     pub fn threads(&self) -> usize {
         self.threads
     }
+    /// Send one inference request. Cancellation or timeout kills this worker so its unread reply
+    /// cannot satisfy a later call.
     pub async fn call(
         &mut self,
         request: &Value,

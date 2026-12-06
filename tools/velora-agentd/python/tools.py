@@ -11,6 +11,7 @@ import zipfile
 
 
 def archive(paths, output):
+    """Write the selected files to an archive and verify it before reporting success."""
     output = Path(output).resolve()
     count = 0
     used = set()
@@ -67,6 +68,7 @@ def move(source, target):
 
 
 def copy(source, target):
+    """Reserve a new destination and remove a partial copy if the operation fails."""
     source, target = Path(source), Path(target)
     if source.is_dir():
         # Reserve the destination; never merge into an existing folder.
@@ -90,6 +92,7 @@ def copy(source, target):
 
 
 def accessibility(request):
+    """Read the accessible tree or invoke an action on the requested accessible element."""
     import gi
     gi.require_version('Atspi', '2.0')
     from gi.repository import Atspi

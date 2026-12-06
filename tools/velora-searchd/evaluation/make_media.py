@@ -7,6 +7,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 
 def make(destination):
+    """Create deterministic media and project files used as expected search results in evaluation."""
     destination.mkdir(parents=True, exist_ok=True)
     font = ImageFont.load_default(size=32)
     for name in ("red", "blue", "green"):

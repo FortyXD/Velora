@@ -93,6 +93,8 @@ Singleton {
         }
     }
 
+    // Resolve the message for the selected language and use the original text when there is no
+    // translation.
     function tr(text) {
         // Special cases
         if (!text) return "";

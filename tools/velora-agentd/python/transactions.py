@@ -77,6 +77,7 @@ def protected_path(path):
 
 
 def safe_path(value, root=False):
+    """Return the absolute path after checking its scope, protected locations and symbolic link components."""
     p = Path(os.path.abspath(value))
     home = Path.home()
     if p == Path('/') or p == home or any(p == Path(x) or Path(x) in p.parents for x in SYSTEM):
@@ -123,6 +124,7 @@ def read(path):
 
 
 def identity(path):
+    """Capture restorable metadata and file content hashes for later comparisons. A missing entry returns None."""
     try:
         st = path.lstat()
     except FileNotFoundError:
@@ -153,6 +155,7 @@ def identity(path):
 
 
 def manifest(root, skip_secrets=False):
+    """Map relative names in a selected tree to their identities for transaction planning."""
     result = {}
     def walk(path):
         if skip_secrets and (any(secret(p) for p in path.relative_to(root).parts) or protected_path(path)):
@@ -249,6 +252,7 @@ def parent_fd(path):
 
 
 def checked_descriptor(value, expected_device=None, expected_inode=None, allow_directory=False):
+    """Open the selected object and check its identity against the device and inode supplied by the caller."""
     path = safe_path(value)
     parent = parent_fd(path)
     try:
@@ -279,6 +283,7 @@ def open_directory(path):
 
 
 def list_directory(req):
+    """Return a page of visible entries from the selected directory and a cursor for the next page."""
     path = safe_path(req['path'], True)
     fd, _ = checked_descriptor(path, req['device'], req['inode'], allow_directory=True)
     def visible(children):
@@ -307,6 +312,7 @@ class MetadataScan:
         self.partial = False
 
     def entries(self):
+        """Yield a bounded breadth-first scan. A timeout, exhausted budget or inaccessible entry marks it partial."""
         initial = os.fstat(self.fd)
         pending = deque([(self.root, initial.st_ino, 0)])
         remaining = 40000 if self.lookup else 250000
@@ -366,6 +372,7 @@ _LATIN = str.maketrans(dict(zip('абвгдеёжзийклмнопрстуфх�
 
 
 def lookup_name(request):
+    """Rank matching names within the selected tree and include whether the scan was partial."""
     def folded(text):
         return text.casefold().translate(_LATIN)
 
@@ -400,6 +407,7 @@ def lookup_name(request):
 
 
 def folder_usage(request):
+    """Count storage within the selected folder and report when scan limits leave the total incomplete."""
     path = Path(request['path'])
     fd, info = checked_descriptor(path, request['device'], request['inode'], allow_directory=True)
     try:
@@ -426,6 +434,7 @@ def folder_usage(request):
 
 
 def pdf_excerpt(source, page=None):
+    """Extract a limited text preview from the verified descriptor in an isolated PDF reader."""
     # The only user file supplied to the parser is the already verified descriptor on stdin.
     command = ['/usr/bin/bwrap', '--unshare-all', '--die-with-parent', '--new-session', '--clearenv',
                '--ro-bind', '/usr', '/usr', '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib', '/lib64',
@@ -453,6 +462,7 @@ def pdf_excerpt(source, page=None):
 
 
 def guarded_read(request, script=False):
+    """Read a bounded excerpt and recheck the selected file's identity before returning it."""
     if not isinstance(request.get('device'), int) or not isinstance(request.get('inode'), int):
         raise ValueError('A remembered file identity is required')
     fd, before = checked_descriptor(request['path'], request['device'], request['inode'])
@@ -499,6 +509,7 @@ def rename_at(fd, source, target, flags):
 
 
 def install(path, wanted, source, expected, expected_version=None, entry=None, checkpoint=None):
+    """Apply one planned entry relative to its pinned parent after checking the expected state."""
     safe_path(path)
     fd = parent_fd(path)
     try:
@@ -575,6 +586,7 @@ def install(path, wanted, source, expected, expected_version=None, entry=None, c
 
 
 def rollback(root, folder, j):
+    """Undo started entries in reverse order. Preserve a newer user edit as a conflict and retain its checkpoint."""
     conflicts = []
     j['state'] = 'rolling_back'
     save(folder / 'journal.json', j)
@@ -618,6 +630,7 @@ def rollback(root, folder, j):
 
 
 def prepare(root, folder, j, changes):
+    """Verify the expected file states and reserve rollback space before making the change set available for application."""
     if j['state'] not in ('running', 'preparing'):
         raise ValueError('Transaction is not active')
     if len(changes) > 10000:
@@ -669,6 +682,7 @@ def prepare(root, folder, j, changes):
 
 
 def file_changes(operation, args):
+    """Expand a file action into ordered before-and-after records for the recovery journal."""
     changes = []
     def add(path, after, source=None):
         path = safe_path(path)
@@ -703,6 +717,7 @@ def file_changes(operation, args):
 
 
 def execute(req):
+    """Dispatch a worker request and serialize journal operations under the transaction store lock."""
     if req['operation'] == 'list_directory':
         return list_directory(req)
     if req['operation'] == 'lookup_name':

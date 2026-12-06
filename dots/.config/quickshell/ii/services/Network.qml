@@ -302,6 +302,8 @@ Singleton {
         activateWifi({ key: network.key, security: network.securityType, ssid: network.ssid, bssid: network.bssid, uuid: network.savedUuid, password });
     }
 
+    // Translate the daemon's result into the password prompt or the terminal connection state for
+    // the target network.
     function finishConnection(error): void {
         const target = targetNetwork();
         if (error) {

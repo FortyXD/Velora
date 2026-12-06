@@ -1,3 +1,5 @@
+//! Derive terminal colors from the generated palette and refresh supported running terminals.
+
 use super::*;
 use rustix::process::{getuid, kill_process, Pid, Signal};
 use std::{

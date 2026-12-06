@@ -28,6 +28,8 @@ ContentSection {
     property var queued: null
     readonly property bool busy: (action !== "" && action !== "status") || queued !== null
 
+    // Send one JSON request to proxy_vpn.py. The reply carries the profile state used to refresh
+    // the page.
     function run(actionName, args = {}) {
         const request = Object.assign({action: actionName}, args);
         if (root.action) {

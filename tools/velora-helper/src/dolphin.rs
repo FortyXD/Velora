@@ -1,3 +1,5 @@
+//! Implement file-manager menu actions for assistant selections and archive creation.
+
 use crate::subprocess::{interruptible, run};
 use anyhow::{ensure, Context, Result};
 use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, process::ExitCode, time::Duration};

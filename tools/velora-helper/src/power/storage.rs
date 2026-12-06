@@ -1,3 +1,6 @@
+//! Encode samples in the versioned power-history ring and maintain its on-disk read and write
+//! positions.
+
 use super::{Sample, RETENTION, STATUSES};
 use anyhow::{ensure, Result};
 use rustix::{

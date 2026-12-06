@@ -30,6 +30,7 @@ STOP_FIRST = "Disconnect the current VPN first."
 
 
 def write_private(path, data):
+    """Publish the complete profile database by rename after flushing its private temporary file."""
     with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as file:
         try:
             json.dump(data, file, ensure_ascii=False)
@@ -63,6 +64,7 @@ class SubscriptionRedirect(HTTPRedirectHandler):
 
 
 def subscription(url):
+    """Fetch the provider's list within the byte limit and return its payload and display name."""
     if not urlsplit(url).hostname:
         raise ProfileError("The VPN profile is invalid.")
     request = Request(url, headers={"User-Agent": "Velora/1 (v2ray subscription)", "Accept": "text/plain, */*"})
@@ -82,6 +84,7 @@ def subscription(url):
 
 
 def service():
+    """Return the active profile and node IDs from the managed systemd unit, or two empty strings when inactive."""
     result = subprocess.run(["systemctl", "show", UNIT, "--property=LoadState,ActiveState,Description"],
                             capture_output=True, text=True, timeout=5)
     values = dict(s.split("=", 1) for s in result.stdout.splitlines() if "=" in s)
@@ -134,6 +137,7 @@ def tunnel_config(outbound):
 
 
 def connect(group, node):
+    """Validate the selected outbound, start its transient unit and wait for the tunnel interface."""
     active = service()
     if active == (group, node["id"]):
         return
@@ -180,6 +184,7 @@ def disconnect(group):
 
 
 def import_group(groups, request):
+    """Merge a subscription into the in-memory groups and retain the selection if its server still exists."""
     source = request.get("link", "").strip()
     if len(source.encode()) > MAX_BYTES:
         raise ProfileError("The subscription is too large.")
@@ -220,6 +225,7 @@ def import_group(groups, request):
 
 
 def snapshot(groups):
+    """Build the settings view from stored profiles and the active unit while keeping connection credentials private."""
     public = []
     for key, group in groups.items():
         servers = [{"id": s["id"], "name": s["name"], "protocol": s["outbound"]["type"]} for s in group["servers"]]
@@ -234,6 +240,7 @@ def snapshot(groups):
 
 
 def archive_urls():
+    """Resolve the exact repository package filenames needed for an archive retry."""
     plan = subprocess.run(["/usr/bin/pacman", "-Sp", "--needed", "--print-format", "%r %n %f", "sing-box"],
                           capture_output=True, text=True, timeout=20)
     urls = []
@@ -251,6 +258,7 @@ def archive_urls():
 
 
 def install_engine():
+    """Install sing-box through pacman and retry a stale mirror using the resolved package versions."""
     if ENGINE.is_file():
         return
     manager = ["/usr/bin/pkexec", "/usr/bin/pacman"]
@@ -270,6 +278,7 @@ def install_engine():
 
 
 def handle(request):
+    """Apply one request and return the public profile snapshot. Serialize profile edits under the store lock."""
     action = request.get("action")
     if action == "status":
         return snapshot(load())
@@ -314,6 +323,7 @@ def handle(request):
 
 
 def main():
+    """Read one JSON request from stdin and send the resulting snapshot or error to the shell."""
     os.umask(0o077)
     try:
         line = sys.stdin.buffer.readline(65537)

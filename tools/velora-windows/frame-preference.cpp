@@ -149,6 +149,8 @@ void stopFramePreferences() {
     closeXConnection();
 }
 
+// Decide whether the compositor should supply a title bar from the override and the client's
+// decoration preference.
 bool systemFrame(PHLWINDOW w, std::optional<bool> override) {
     if (w->backend().isX11())
         return override.value_or(xFrame(w));

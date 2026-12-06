@@ -4,6 +4,8 @@ import QtQuick
 import Quickshell
 import qs.modules.common.utils
 
+// Load the configured service-account key and request a token for the shell's Google Cloud
+// clients.
 Singleton {
     id: root
 

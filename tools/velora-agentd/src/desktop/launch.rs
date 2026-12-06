@@ -1,3 +1,6 @@
+//! Track an application launch until a matching compositor window appears. Launch identity matters
+//! when another window of the same application is already open.
+
 use super::{address, app_matches, clients, output, window_info, App};
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::{json, Value};

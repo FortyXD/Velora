@@ -30,6 +30,7 @@ def run_progress(command, stage, progress):
 
 
 def install(directory, progress=lambda _phase, **_details: None):
+    """Create the Lens runtime, export models in a temporary environment and verify them with the daemon."""
     source = Path(__file__).resolve().parent
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     environment = directory / "venv"

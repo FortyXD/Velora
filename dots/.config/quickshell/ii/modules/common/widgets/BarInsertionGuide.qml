@@ -37,6 +37,8 @@ Item {
         }
         return target;
     }
+    // Convert the scene pointer into each bar zone's coordinates. Hover targets the edge of a slot,
+    // while a drag can choose anywhere inside the nearest zone.
     function updateAt(x, y, moving) {
         if (!enabled) { clear(); return null; }
         if (overSlot(x, y, 2)) return target;
@@ -103,6 +105,8 @@ Item {
         onCanceled: pressedSlot = null
     }
 
+    // Save each host's center in scene coordinates before reordering. The settling animation needs
+    // those positions after layout runs.
     function capture() {
         const points = new Map();
         if (Appearance.animationSpeed > 0) {

@@ -14,6 +14,7 @@ import time
 
 
 def stop_panel(config):
+    """Request shutdown by instance ID and wait on its pidfd before starting a replacement."""
     listing = subprocess.run(["qs", "list", "-c", config, "-j"], capture_output=True, text=True)
     # Quickshell 0.3 prints a sentence even with -j when there are no instances.
     if listing.returncode or not listing.stdout.lstrip().startswith("["):
@@ -34,6 +35,7 @@ def stop_panel(config):
 
 
 def run(config, socket):
+    """Supervise one panel, backing off on crashes and giving up after three consecutive short runs."""
     failures = 0
     while True:
         started = time.monotonic()
@@ -52,6 +54,7 @@ def run(config, socket):
 
 
 def start(config, restart):
+    """Hold a per-display, per-config lock for the lifetime of the panel supervisor."""
     runtime = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
     display = os.environ.get("WAYLAND_DISPLAY", "")
     key = hashlib.sha256(os.fsencode(display + "\0" + config)).hexdigest()[:20]

@@ -28,6 +28,8 @@ Item {
         focusGrab.active = true;
     }
 
+    // Include the popup window in the tray's focus grab so opening a nested menu keeps the tray
+    // active.
     function setExtraWindowAndGrabFocus(window) {
         if (root.activeMenu && root.activeMenu !== window) {
             if (typeof root.activeMenu.close === "function")

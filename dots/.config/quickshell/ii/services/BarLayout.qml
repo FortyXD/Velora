@@ -103,6 +103,8 @@ Singleton {
         return null;
     }
 
+    // Snapshot the previous layout for this orientation before replacing it so undo can also
+    // restore the default layout.
     function write(orientation, layout) {
         const key = root.configKey(orientation);
         const previous = Config.options.bar[key];

@@ -5,6 +5,8 @@ import Quickshell
 import Quickshell.Bluetooth
 import QtQuick
 
+// Build the compact device lists from Quickshell's Bluetooth model. Pairing is delegated to the
+// connectivity service.
 Singleton {
     id: root
 

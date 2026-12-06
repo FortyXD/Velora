@@ -39,6 +39,8 @@ Singleton {
         return root.saved(side) !== null;
     }
 
+    // Normalize the two sides together. A component limited to one instance in the shell must also
+    // be unique across sides and tab groups.
     function normalizeBoth(rightParts, leftParts) {
         let usedShell = {};
         let usedUids = {};

@@ -30,6 +30,8 @@ OverlayBackground {
         noteFile.setText(textInput.text);
     }
 
+    // Ignore a watcher echo while an edit is waiting to be saved. When an external edit arrives,
+    // keep the selection within the new text.
     function applyFile(value) {
         if (saveDebounce.running || value === textInput.text)
             return;

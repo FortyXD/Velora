@@ -98,6 +98,8 @@ Singleton {
         root.maybeReveal();
     }
 
+    // Start the reveal only after all queued edits have run and every participant has released its
+    // hold.
     function maybeReveal() {
         if (root.phase !== "holding" || root.holds.length > 0 || root.changes.length > 0) return;
         // The pointer may have moved while the scene was held: the wave starts where it is now

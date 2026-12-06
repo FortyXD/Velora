@@ -56,6 +56,8 @@ Singleton {
         return /^(\d+)\t/.exec(entry)?.[1] ?? "";
     }
 
+    // Build the argv for the clipboard helper. It uses cliphist's entry ID so duplicate display
+    // text still identifies the right item.
     function historyCommand(action, args) {
         return ["bash", root.historyScript, root.cliphistBinary, action, ...args];
     }

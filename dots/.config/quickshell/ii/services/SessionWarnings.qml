@@ -6,6 +6,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
+// Probe background downloads and package activity when the session menu requests a refresh.
 Singleton {
     id: root
 

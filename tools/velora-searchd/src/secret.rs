@@ -1,3 +1,6 @@
+//! Obtain the database key from the desktop Secret Service. Unlock requests originate in the
+//! shell.
+
 use anyhow::{Context, Result};
 use futures_util::StreamExt;
 use std::collections::HashMap;

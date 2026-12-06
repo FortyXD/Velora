@@ -8,6 +8,7 @@ import qs.modules.common.functions
 import qs.modules.common.widgets
 import qs.services
 
+// Keep the picker, text field and saved theme color in sync as the user drags or enters a value.
 ColumnLayout {
     id: root
     required property bool pageShown
@@ -117,6 +118,8 @@ ColumnLayout {
                 readonly property string hex: draft.toString().toUpperCase()
                 property bool changed: false
 
+                // An achromatic color has no HSV hue. Keep the last hue so dragging back into the
+                // colored part of the picker restores it.
                 function setColor(value) {
                     const color = Qt.color(value);
                     if (color.hsvHue >= 0) hue = color.hsvHue;

@@ -142,6 +142,8 @@ Singleton {
         save(); fresh();
         if (mode === "assistant") Assistant.reset(); else Ai.clearMessages();
     }
+    // Reject a late load if the user switched conversations or locked the session while chat-store
+    // was reading.
     function openConversation(id) {
         if (busy || GlobalStates.screenLocked) return;
         save();
@@ -159,6 +161,8 @@ Singleton {
             if (messages.some(m => m.transactionId)) Assistant.refreshTransactions();
         });
     }
+    // Rebuild backend context from the selected conversation when switching between chat and
+    // assistant modes.
     function restoreBackend() {
         if (mode === "assistant") { Assistant.restoreConversation(contextEntries()); restoreNeeded = false; }
         else {
@@ -175,6 +179,8 @@ Singleton {
         requestStartedAt = Date.now(); elapsedSeconds = 0;
         changed(); submitted();
     }
+    // Save the conversation and associate the submission with its reply before letting the
+    // assistant start work.
     function prepareAssistantSubmission(request, done) {
         if (loading || GlobalStates.screenLocked || (active && !request.tool) || Ai.nativeGenerating || Ai.requestAfterKeyring) {
             done(null, Translation.tr("Finish the current response before starting another task")); return;

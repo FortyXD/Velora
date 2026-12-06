@@ -9,6 +9,8 @@ import Quickshell.Io
 /*
  * System updates service. Currently only supports Arch.
  */
+// Count pending distribution package updates for the panel indicator. Velora's own updater is
+// driven by the maintenance CLI.
 Singleton {
     id: root
 

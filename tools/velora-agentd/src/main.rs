@@ -199,6 +199,8 @@ fn low_memory() -> bool {
         .is_some_and(|kb| kb < 512 * 1024)
 }
 
+/// Inspect the active checkpoint after a task stops and publish the outcome of any required
+/// rollback to the shell.
 async fn recover_active(
     transaction_id: &mut Option<String>,
     task: u64,

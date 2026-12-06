@@ -16,6 +16,7 @@ FILES = {
 
 
 def install(output):
+    """Verify the reranker files and publish the updated manifest after its dependencies are in place."""
     output = Path(output)
     previous = (output / "manifest.json").read_bytes()
     manifest = json.loads(previous)

@@ -17,6 +17,8 @@ Singleton {
     property bool started: false
     readonly property bool locked: GlobalStates.screenLocked
     onLockedChanged: if (locked) chats = []
+    // Queue JSON lines until the chat-store helper starts and keep each callback under its request
+    // ID.
     function call(method, params, callback) {
         const id = ++sequence;
         pending[id] = callback ?? (() => {});
@@ -24,6 +26,7 @@ Singleton {
         if (started) process.write(line);
         else { outbox = outbox.concat([line]); process.running = true; }
     }
+    // Show the reply only while its query is still current and the session is unlocked.
     function refresh() {
         if (locked) return;
         const requested = query;

@@ -43,6 +43,7 @@ ColumnLayout {
         worker = scanner.createObject(root, { scanRoot: path });
         worker.running = true;
     }
+    // Request a page of entries by the helper's folder ID and offset within the active scan.
     function showFolder(id, offset) {
         if (!worker || !current) return;
         requestedId = id;

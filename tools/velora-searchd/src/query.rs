@@ -1,3 +1,6 @@
+//! Parse search text into terms, scopes, filters and ranking evidence. These choices constrain
+//! both lexical and semantic retrieval.
+
 use chrono::{Days, Local, TimeZone};
 use rust_stemmers::{Algorithm, Stemmer};
 use serde::Serialize;

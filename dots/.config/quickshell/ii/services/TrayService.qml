@@ -6,6 +6,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Services.SystemTray
 
+// Keep tray pin preferences and derive tooltip text for consumers in both panel families.
 Singleton {
     id: root
 

@@ -20,7 +20,8 @@ local OWN_OPTIONS = { id = true, custom = true }
 
 local state
 
--- Starts a fresh registry and reads the overrides again. Called once per config load.
+-- Start a new binding inventory on each config load and reread the overrides written by the
+-- shortcut editor.
 function M.begin()
     state = {
         groups = {},

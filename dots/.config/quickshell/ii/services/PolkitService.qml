@@ -5,6 +5,8 @@ import QtQuick
 import Quickshell
 import Quickshell.Services.Polkit
 
+// Expose Quickshell's polkit agent and its current authentication flow to the panel family's
+// prompt.
 Singleton {
     id: root
     property alias agent: polkitAgent

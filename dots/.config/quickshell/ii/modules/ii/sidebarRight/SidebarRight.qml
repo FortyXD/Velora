@@ -7,6 +7,8 @@ import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
 
+// Connect the sidebar's shortcuts and IPC to its visibility state. Sidebars render a separate
+// surface for each screen.
 Scope {
     id: root
     property int sidebarWidth: Appearance.sizes.sidebarWidth

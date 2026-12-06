@@ -1,3 +1,6 @@
+//! Launch a desktop entry and return identifiers the assistant can match against windows. Terminal
+//! entries need emulator-specific handling for process reuse.
+
 use super::{expand_exec, home, parse_desktop_file, shell_split, spawn_detached, which, App, Apps};
 use anyhow::{Context, Result};
 use gio::glib::SpawnFlags;

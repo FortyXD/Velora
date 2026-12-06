@@ -3,12 +3,14 @@
 //! a few milliseconds, while the screen is covered by its picture. A staged theme is kept, so
 //! applying the same look again needs no generation at all.
 //!
-//!   theme stage --cache-root <dir> --matugen-config <config.toml> (--image <path> | --color <hex>)
-//!               --mode dark|light --type <scheme> [--terminal-scheme <json> --terminal-mode dark|light
-//!               --scss-target <path> --harmony <f> --harmonize-threshold <f> --term-fg-boost <f>]
-//!     Prints the directory of the staged theme.
-//!   theme commit <dir>
-//!   theme gc --cache-root <dir> [--keep <n>]
+//! ```text
+//! theme stage --cache-root <dir> --matugen-config <config.toml> (--image <path> | --color <hex>)
+//!             --mode dark|light --type <scheme> [--terminal-scheme <json> --terminal-mode dark|light
+//!             --scss-target <path> --harmony <f> --harmonize-threshold <f> --term-fg-boost <f>]
+//!   Prints the directory of the staged theme.
+//! theme commit <dir>
+//! theme gc --cache-root <dir> [--keep <n>]
+//! ```
 
 use crate::args::Args;
 use crate::terminal;

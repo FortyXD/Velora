@@ -7,6 +7,8 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
 
+// Convert IPC and shortcut requests into a selection action. Each screen supplies its own
+// RegionSelection surface.
 Scope {
     id: root
 

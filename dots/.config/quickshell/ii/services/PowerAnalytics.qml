@@ -27,6 +27,8 @@ Singleton {
         if (Config.ready && !root.enabled) root.erasePending = true;
         root.reconcile();
     }
+    // Serialize collection and erasure. The collector must exit before its history can be deleted
+    // or another collector can start.
     function reconcile() {
         if (!root.loaded || !Config.ready || eraser.running) return;
         if (collector.running) {

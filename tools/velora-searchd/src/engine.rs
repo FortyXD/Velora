@@ -1,3 +1,6 @@
+//! Coordinate the encrypted store, filesystem watcher and model worker. A generation change
+//! cancels outstanding work when the desktop locks or indexing policy changes.
+
 use crate::{
     config::{self, Config, SourceFilter},
     query::Query,
@@ -107,6 +110,8 @@ impl Engine {
         })
     }
 
+    /// Drop the open store and invalidate work issued before the screen locked, including cached
+    /// query results.
     pub fn lock(&self) {
         let mut s = self.state.lock().unwrap();
         s.session_locked = true;
@@ -820,6 +825,8 @@ impl Engine {
         Ok(())
     }
 
+    /// Resolve a stored result ID at activation time and recheck access in case the source policy
+    /// changed after the search.
     pub fn validate_hit(&self, id: i64) -> Result<Hit> {
         let s = self.state.lock().unwrap();
         let hit = s

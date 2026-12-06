@@ -53,6 +53,7 @@ def truth(value):
 
 
 def tls_options(query, mode):
+    """Translate supported TLS settings and reject protection options the engine cannot represent."""
     if mode in ("none", ""):
         return {}
     if mode not in ("tls", "reality"):
@@ -77,6 +78,7 @@ def tls_options(query, mode):
 
 
 def transport(query):
+    """Convert provider transport parameters into the transport section of a sing-box outbound."""
     kind = query.get("type") or "tcp"
     path, authority = query.get("path") or "/", query.get("host") or ""
     if kind in ("tcp", "raw", "none"):
@@ -105,6 +107,7 @@ def transport(query):
 
 
 def shadowsocks(link):
+    """Decode the server address, cipher and credentials from either supported share-link encoding."""
     uri = urlsplit(link)
     address = link.split("://", 1)[1].split("#", 1)[0].split("?", 1)[0]
     if "@" not in address:
@@ -129,6 +132,7 @@ def shadowsocks(link):
 
 
 def parse_link(link):
+    """Return a display name and outbound for one link. Raise ProfileError for an unsupported protocol."""
     scheme, _, body = link.partition("://")
     scheme = scheme.lower()
     if scheme == "ss":
@@ -195,6 +199,7 @@ def parse_link(link):
 
 
 def native_server(item):
+    """Validate an imported outbound against the settings supported by the managed tunnel."""
     # Import the remote endpoint only. A provider cannot change local routing, load a file,
     # or request a different network interface through its configuration.
     keys = {"type", "tag", "server", "server_port", "server_ports", "network", "tls", "transport",
@@ -243,6 +248,7 @@ def entries(text):
 
 
 def read_servers(content):
+    """Normalize and deduplicate supported provider entries, returning the accepted nodes and skipped count."""
     text = content.decode("utf-8-sig").strip()
     if not text.startswith(("{", "[")) and "://" not in text:
         try:

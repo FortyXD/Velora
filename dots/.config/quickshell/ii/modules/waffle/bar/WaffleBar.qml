@@ -8,6 +8,7 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 
+// Create the Waffle taskbar for each output and expose its visibility controls through the shell.
 Scope {
     id: root
     

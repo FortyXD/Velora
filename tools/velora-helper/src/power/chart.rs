@@ -1,3 +1,6 @@
+//! Turn sampled battery readings into bounded chart data and integrate energy only across
+//! continuous sample intervals.
+
 use super::{Sample, GAP, METRICS, RETENTION};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -82,6 +85,8 @@ fn downsample(samples: &[Sample], limit: usize) -> Vec<Value> {
         .collect()
 }
 
+/// Accumulate watt-hours between valid samples. Split an interval at its zero crossing when
+/// charging direction changes.
 fn stats(samples: &[Sample]) -> Value {
     let powers = || samples.iter().filter_map(|s| s.metrics[0]);
     let mut energy = None;

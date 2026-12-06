@@ -7,6 +7,8 @@ import Quickshell.Services.UPower
 import QtQuick
 import Quickshell.Io
 
+// Convert UPower's fractional charge to the user's warning and suspend thresholds. PowerAnalytics
+// supplies live wattage when enabled.
 Singleton {
     id: root
     property bool available: UPower.displayDevice.isLaptopBattery

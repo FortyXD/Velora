@@ -14,6 +14,8 @@ import Quickshell.Wayland
 import Quickshell.Widgets
 import Quickshell.Hyprland
 
+// Map Waffle shortcuts and IPC requests to a region-selection action before displaying the
+// snipping surface.
 Scope {
     id: root
 

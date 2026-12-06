@@ -123,6 +123,8 @@ Singleton {
         return root.messageIDs.map(id => root.messageByID[id]).filter(message => message
             && message.role !== Ai.interfaceRole && message.functionCall?.name !== "remote_context");
     }
+    // Bind cloud consent to the actual model, endpoint, prompt and conversation so editing them
+    // invalidates the previous decision.
     function contextFingerprint() {
         return Qt.md5(JSON.stringify({model:currentModelId, modelId:getModel()?.model, endpoint:getModel()?.endpoint,
             apiFormat:getModel()?.api_format, extraParams:getModel()?.extraParams, tool:effectiveTool, temperature,

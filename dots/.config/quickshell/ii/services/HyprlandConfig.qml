@@ -9,7 +9,8 @@ import qs.modules.common
 import qs.modules.common.functions
 
 /**
- * Configs Hyprland
+ * Writes shell-managed Lua overrides through the hypr-config helper. The reloaded
+ * signal comes from Hyprland when it has read its configuration.
  */
 Singleton {
     id: root

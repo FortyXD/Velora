@@ -1,3 +1,6 @@
+//! Translate media conversion options into ffmpeg arguments and report progress using the source
+//! duration.
+
 use super::{duration_of, Args, Events};
 use crate::subprocess;
 use anyhow::{ensure, Result};

@@ -8,6 +8,7 @@ import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 
+// Map launcher, clipboard and emoji shortcuts to the start menu and its search state.
 Scope {
     id: root
 

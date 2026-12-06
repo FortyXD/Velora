@@ -48,6 +48,8 @@ function textBlocks(text) {
     return blocks;
 }
 
+// Split a streamed reply into renderable blocks while it is still arriving, including a code fence
+// that has yet to close.
 function parse(value) {
     const text = String(value || "");
     const blocks = [];

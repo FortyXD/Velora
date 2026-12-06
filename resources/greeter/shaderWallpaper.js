@@ -43,6 +43,8 @@ const Wallpaper = GObject.registerClass({
     }
 });
 
+// Build the greeter's animated background from a validated shader preset and manage its redraws
+// with the actor's lifetime.
 export function createWallpaper(stage, directory, settings) {
     if (!settings || !presets.includes(settings.name) || !Array.isArray(settings.colors) ||
         settings.colors.length !== 4 || !settings.colors.every(hex => typeof hex === 'string' && /^[0-9a-f]{6}$/.test(hex)) ||

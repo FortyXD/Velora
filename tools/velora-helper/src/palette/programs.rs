@@ -1,3 +1,5 @@
+//! Update tmux and btop when their generated theme changes, including already running instances.
+
 use super::{config_home, publish, terminals::ink};
 use anyhow::Result;
 use rustix::process::getuid;

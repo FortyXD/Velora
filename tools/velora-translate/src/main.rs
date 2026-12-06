@@ -1,3 +1,6 @@
+//! Serve offline English/Russian translation requests as JSON lines. Each direction loads its
+//! model on first use and reuses it until the process exits.
+
 use anyhow::{ensure, Context, Result};
 use ct2rs::{ComputeType, Config, Device, Tokenizer, TranslationOptions, Translator};
 use sentencepiece::SentencePieceProcessor;
@@ -36,6 +39,8 @@ fn sentences(line: &str) -> Vec<&str> {
     parts
 }
 
+/// Batch sentences across input lines for inference, then restore the original line breaks in the
+/// reply.
 fn translate(
     request: &Value,
     root: &Path,

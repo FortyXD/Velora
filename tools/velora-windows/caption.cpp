@@ -194,6 +194,8 @@ void forgetCaption(PHLWINDOW w) {
         HyprlandAPI::removeWindowDecoration(handle, bar.get());
     captions.erase(it);
 }
+// Reconcile the compositor decoration with the current window mode and the client's frame
+// preference.
 void updateCaption(PHLWINDOW w) {
     if (!w || w->backend().traits().overrideRedirect || (!w->mapped() && w->backend().isX11()))
         return;

@@ -44,6 +44,8 @@ function hint(text) {
     return "files";
 }
 
+// Classify launcher text for search, chat or an action. This result guides the UI and grants no
+// permission to execute a tool.
 function classify(input, mode) {
     const original = normalize(input);
     if (!original) return result("search", 1, "empty");

@@ -1,3 +1,5 @@
+//! Apply generated palette roles to KDE settings and notify consumers of the color change.
+
 use super::*;
 use crate::apps::{data_home, read_ini};
 use anyhow::Context;

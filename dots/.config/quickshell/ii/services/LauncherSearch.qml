@@ -64,6 +64,8 @@ Singleton {
     }
 
     property list<var> lensResults: []
+    // Reuse result objects for matching Lens IDs. Destroy stale entries and actions when the query
+    // changes.
     function refreshLensResults() {
         const previous = root.lensResults;
         const byId = new Map(previous.map(entry => [entry.id, entry]));

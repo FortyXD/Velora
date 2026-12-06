@@ -2,8 +2,8 @@
 //! a folder of wallpapers. Pictures are decoded in this process instead of starting a sandboxed
 //! thumbnailer for each; what it can't read goes to ImageMagick, and videos to ffmpeg.
 //!
-//!   thumbnails --size <normal|large|x-large|xx-large> --directory <dir>
-//!     Prints `PROGRESS n/total FILE path` as files finish.
+//! `thumbnails --size <normal|large|x-large|xx-large> --directory <dir>`
+//! prints `PROGRESS n/total FILE path` as files finish.
 
 use crate::args::Args;
 use anyhow::{bail, Context, Result};

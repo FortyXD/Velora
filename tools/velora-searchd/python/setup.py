@@ -19,6 +19,7 @@ STEPS = {"preparing": 1, "dependencies": 1, "building": 2, "service": 2,
 
 
 class Progress:
+    """Persist a setup worker's identity, stage and progress so Settings can reconnect to it."""
     def __init__(self, with_models):
         self.state = dict(running=True, pid=os.getpid(), identity=identity(os.getpid()),
                           stage="preparing", started_at=time.time(), steps_total=5 if with_models else 2)
@@ -57,6 +58,7 @@ def binary():
 
 
 def identity(pid):
+    """Return the process start tick so persisted setup state can distinguish a live job from a reused PID."""
     try:
         return Path(f"/proc/{int(pid)}/stat").read_text().rsplit(")", 1)[1].split()[19]
     except (OSError, ValueError, TypeError, IndexError):
@@ -81,6 +83,7 @@ def save_state(value):
 
 
 def status():
+    """Reconcile the saved job with the process table and installed daemon and model artifacts."""
     value = read_state()
     token = identity(value.get("pid")) if value.get("running") else None
     active = bool(token and token == value.get("identity"))
@@ -118,6 +121,7 @@ class Cancelled(Exception):
 
 
 def run_job(with_models):
+    """Check system dependencies, prepare Lens and persist the outcome even if setup is interrupted."""
     phase = Progress(with_models)
     state = phase.state
 
@@ -207,6 +211,7 @@ def start(with_models):
 
 
 def cancel():
+    """Request cancellation and allow an active dependency transaction to finish before stopping the worker."""
     value = status()
     if value.get("running"):
         (state_dir() / "cancel").touch(mode=0o600)

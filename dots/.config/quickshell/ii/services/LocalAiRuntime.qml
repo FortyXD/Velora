@@ -133,6 +133,8 @@ Singleton {
         users = users.filter(user => user !== owner);
         if (!users.length && !preparing) idle.restart();
     }
+    // Drop pending preparation for this owner and release its runtime claim so other consumers can
+    // continue.
     function cancel(owner = "chat") {
         pending = pending.filter(entry => entry.owner !== owner);
         if (!preparing) { retry.stop(); probe.running = false; }

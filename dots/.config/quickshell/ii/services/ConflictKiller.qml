@@ -6,6 +6,8 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
+// Check for running services that can compete with the shell on startup and present the conflict
+// dialog when needed.
 Singleton {
     id: root
 

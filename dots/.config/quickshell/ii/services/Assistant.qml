@@ -133,6 +133,8 @@ Singleton {
         function onInstalledModelIdsChanged() { root.chooseInstalledDefault(); }
     }
 
+    // Tag callbacks with the current context generation so a reply from an earlier conversation can
+    // be discarded.
     function call(method, params, callback) {
         if (!ready) return 0;
         const id = nextId++;
@@ -306,6 +308,8 @@ Singleton {
             messages = messages.concat([{role:"assistant",text:streaming}]).slice(-60);
         streaming = "";
     }
+    // Invalidate pending submissions and callbacks. Keep the task visibly busy while the daemon
+    // recovers an active transaction.
     function cancel() {
         const recovering = busy && ready && task !== 0;
         if (busy || queued || preparingSubmission) taskEvent({type:"cancelled", submission_id:submissionId, conversation_id:conversationId});
@@ -324,6 +328,8 @@ Singleton {
         pendingHistory = null; submissionId = ""; conversationId = "";
         if (ready) { call("reset", {}); configure(); }
     }
+    // Send the decision for this task and approval ID. An incomplete diff in the review UI prevents
+    // acceptance.
     function decide(allow) {
         if (!approval || !ready || !available || GlobalStates.screenLocked || (allow && !approvalReviewComplete)) return;
         if (allow && approval.tool === "terminal_run") runningProgram = approvalDescription();
@@ -451,6 +457,8 @@ Singleton {
                 a.tool === "ui_action" ? d.action : d.text].join("\n");
         const visible = Object.assign({}, d); delete visible.preview; return JSON.stringify(visible);
     }
+    // Dispatch daemon responses by request ID and task events by task ID. A protocol mismatch in
+    // the hello message prevents further work.
     function handle(line) {
         let m; try { m = JSON.parse(line); } catch (_) { return; }
         if (m.type === "hello") {

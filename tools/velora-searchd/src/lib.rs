@@ -1,3 +1,6 @@
+//! Lens indexing and retrieval, shared by the user service, evaluation programs and integration
+//! tests.
+
 pub mod config;
 pub mod engine;
 pub mod lexical;
