@@ -15,24 +15,15 @@ SETTINGS = Path(__file__).resolve().parent.parent / "settings.qml"
 
 def ipc(function, *arguments):
     try:
-        return (
-            subprocess.run(
-                [
-                    "qs",
-                    "-p",
-                    str(SETTINGS),
-                    "ipc",
-                    "call",
-                    "settings",
-                    function,
-                    *arguments,
-                ],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=2,
-            ).returncode
-            == 0
+        reply = subprocess.run(
+            ["qs", "-p", str(SETTINGS), "ipc", "call", "settings", function, *arguments],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=2,
         )
+        # Quickshell may exit successfully with no reply if the host dies during startup.
+        return reply.returncode == 0 and reply.stdout.strip() == "ok"
     except subprocess.TimeoutExpired:
         return False
 

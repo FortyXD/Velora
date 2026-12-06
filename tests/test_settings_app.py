@@ -35,11 +35,12 @@ ApplicationWindow {
     onClosing: event => { event.accepted = false; root.hide(); }
     IpcHandler {
         target: "settings"
-        function ping(): void {}
-        function open(page: string, section: string, search: string, addConnection: bool): void {
+        function ping(): string { return "ok"; }
+        function open(page: string, section: string, search: string, addConnection: bool): string {
             root.opens++;
             root.request = [page, section, search, addConnection];
             root.showNormal();
+            return "ok";
         }
         function hide(): void { root.close(); }
         function state(): string {
@@ -52,6 +53,13 @@ ApplicationWindow {
 
 
 class LauncherUnitTests(unittest.TestCase):
+    def test_ipc_requires_a_reply_from_the_settings_handler(self):
+        for status, output, accepted in [(0, "", False), (1, "ok\n", False), (0, "ok\n", True)]:
+            with self.subTest(status=status, output=output), mock.patch.object(
+                app.subprocess, "run", return_value=subprocess.CompletedProcess([], status, stdout=output)
+            ):
+                self.assertEqual(app.ipc("ping"), accepted)
+
     def test_ipc_timeout_is_not_a_success(self):
         with mock.patch.object(
             app.subprocess, "run", side_effect=subprocess.TimeoutExpired("qs", 2)

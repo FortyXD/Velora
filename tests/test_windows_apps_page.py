@@ -190,7 +190,7 @@ ShellRoot {
 """
         result = pages.SettingsPagesTests().run_driver(driver, tool_stubs={
             "qs": """test "$3/$4/$5/$6" = "ipc/call/settings/openWindowsFiles" &&
-                     test "$7" = '["/tmp/My App.EXE"]' && touch "$HOME/setup-request" """,
+                     test "$7" = '["/tmp/My App.EXE"]' && { touch "$HOME/setup-request"; echo ok; } """,
             "verify-setup": 'for i in 1 2 3 4 5; do test -f "$HOME/setup-request" && exit 0; sleep 0.1; done; exit 1',
         })
         self.assertIn("DRIVER_PASS", result, result[-4000:])
