@@ -99,7 +99,7 @@ class AurPreferenceTests(IsolatedTest):
                                 self.assertIs(mocks["install_dependencies"].call_args.args[0].skip_aur, expected)
                             mocks["install_fonts"].assert_called_once()
                             if command == "install":
-                                self.assertEqual(mocks["link_configuration"].call_args.args[1], ["live-wallpapers", "toolbox"])
+                                self.assertEqual(mocks["link_configuration"].call_args.args[1], ["live-wallpapers", "toolbox", "windows-apps"])
                                 mocks["build_file_dialog"].assert_called_once()
                                 mocks["build_widget_cursor"].assert_called_once()
                                 self.assertIsNone(mocks["configure_login"].call_args.kwargs["prepare_gdm"])
@@ -120,7 +120,7 @@ class AurPreferenceTests(IsolatedTest):
                               if call.args[1] == velora.state_dir() / "installation.json"]
                 self.assertEqual(len(states), 1)
                 self.assertIs(states[0]["skip_aur"], expected)
-                self.assertEqual(states[0]["without"], ["toolbox"])
+                self.assertEqual(states[0]["without"], ["toolbox", "windows-apps"])
                 self.assertEqual(states[0]["login_theme"], "velora")
 
     def test_build_package_reinstall_forwards_resolved_override_and_selection(self):
@@ -134,7 +134,7 @@ class AurPreferenceTests(IsolatedTest):
                 command = mocks["run"].call_args.args[0]
                 self.assertEqual(command[0], Path("/usr/bin/velora"))
                 self.assert_aur_flag(command, expected)
-                self.assertEqual(command[command.index("--without") + 1], "toolbox")
+                self.assertEqual(command[command.index("--without") + 1], "toolbox,windows-apps")
                 self.assertEqual(command[command.index("--login-theme") + 1], "velora")
                 mocks["link_configuration"].assert_not_called()
 
