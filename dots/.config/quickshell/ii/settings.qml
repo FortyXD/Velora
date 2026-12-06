@@ -261,11 +261,19 @@ ApplicationWindow {
     property Item currentPageLoader: null
     readonly property Item currentPageItem: root.currentPageLoader?.item ?? null
     property bool pendingAddConnection: false
+    property var pendingWindowsFiles: []
 
     // The launcher starts this host hidden and uses the same endpoint for every open.
     IpcHandler {
         target: "settings"
         function ping(): void {}
+        function openWindowsFiles(files: string): void {
+            const paths = JSON.parse(files);
+            if (!Array.isArray(paths) || !paths.every(path => typeof path === "string")) return;
+            const pending = root.pendingWindowsFiles.concat(paths);
+            root.openSettings("advanced", "windows-apps", "", false);
+            root.pendingWindowsFiles = pending;
+        }
         function hide(): void { root.close(); }
         function open(page: string, section: string, search: string, addConnection: bool): void {
             root.openSettings(page, section, search, addConnection);
@@ -395,6 +403,7 @@ ApplicationWindow {
     function cancelNavigation() {
         root.pendingNavigation = null;
         root.pendingAddConnection = false;
+        root.pendingWindowsFiles = [];
         revealTimer.stop();
         revealTimer.pageIndex = -1;
         revealTimer.target = null;
@@ -402,6 +411,10 @@ ApplicationWindow {
         root.currentPageItem?.cancelReveal();
     }
     function applyPendingNavigation() {
+        if (root.pendingWindowsFiles.length && root.currentPageData.key === "advanced" && root.currentPageItem) {
+            root.currentPageItem.queueWindowsFiles(root.pendingWindowsFiles);
+            root.pendingWindowsFiles = [];
+        }
         if (root.pendingAddConnection && root.currentPageItem && root.currentPageData.key === "ai") {
             root.pendingAddConnection = false;
             root.currentPageItem.addConnection();

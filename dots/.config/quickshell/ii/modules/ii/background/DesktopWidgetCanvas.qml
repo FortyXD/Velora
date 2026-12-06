@@ -86,8 +86,7 @@ Item {
     onUpdatesPausedChanged: if (updatesPaused && pressedCard) cancelDrag()
     function openSettings(section) {
         GlobalStates.desktopArrangeScreen = "";
-        Quickshell.execDetached(["env", "QS_SETTINGS_PAGE=widgets", "QS_SETTINGS_SECTION=" + section,
-            "qs", "-p", Quickshell.shellPath("settings.qml")]);
+        Quickshell.execDetached([Quickshell.shellPath("scripts/settings-app"), "--page", "widgets", "--section", section]);
     }
     function showMenu(x, y, entries) {
         const point = root.mapToItem(null, x, y);

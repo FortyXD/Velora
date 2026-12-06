@@ -34,9 +34,7 @@ SettingsBranch {
     property bool pendingRefresh: false
     readonly property string defaultRunnerName: library.runner && library.runner !== "auto"
         ? library.runner.split("/").pop() : Translation.tr("Automatic (UMU-Proton)")
-    property var pendingFiles: {
-        try { return JSON.parse(Quickshell.env("QS_WINDOWS_FILES") || "[]"); } catch (_) { return []; }
-    }
+    property var pendingFiles: []
 
     function run(action, ...args) {
         if (worker.running || root.action) {

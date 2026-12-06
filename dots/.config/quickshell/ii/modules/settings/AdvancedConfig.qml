@@ -21,6 +21,11 @@ SettingsDetailPage {
     readonly property string configDir: FileUtils.parentDirectory(configPath)
     readonly property int overrideCount: Object.keys(HyprlandSettings.overrides).length
 
+    function queueWindowsFiles(paths) {
+        windowsBranch.pendingFiles = windowsBranch.pendingFiles.concat(paths);
+        windowsBranch.refresh();
+    }
+
     Binding {
         target: DebugMonitor
         property: "pageOpen"

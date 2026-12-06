@@ -206,8 +206,8 @@ Item {
                         for (const path of root.windowsPaths)
                             Quickshell.execDetached([Quickshell.shellPath("scripts/helper"), "windows-apps", "open", path]);
                     } else {
-                        Quickshell.execDetached(["env", "QS_SETTINGS_PAGE=advanced", "QS_SETTINGS_SECTION=windows-apps",
-                            "QS_SETTINGS_SEARCH=", "QS_WINDOWS_FILES=" + JSON.stringify(root.windowsPaths), "qs", "-p", Quickshell.shellPath("settings.qml")]);
+                        Quickshell.execDetached([Quickshell.shellPath("scripts/settings-app"),
+                            "--windows-files", JSON.stringify(root.windowsPaths)]);
                     }
                     root.canceled();
                 }

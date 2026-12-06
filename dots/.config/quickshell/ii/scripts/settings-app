@@ -37,8 +37,10 @@ def ipc(function, *arguments):
         return False
 
 
-def launch(prewarm, page, section, search, add_connection):
+def launch(prewarm, page, section, search, add_connection, windows_files=None):
     def request():
+        if windows_files and not prewarm:
+            return ipc("openWindowsFiles", windows_files)
         return (
             ipc("ping")
             if prewarm
@@ -125,9 +127,10 @@ def main():
         action="store_true",
         default=os.environ.get("QS_AI_ADD_CONNECTION") == "1",
     )
+    parser.add_argument("--windows-files", help="JSON array of paths from the Open With dialog")
     args = parser.parse_args()
     return launch(
-        args.prewarm, args.page, args.section, args.search, args.add_connection
+        args.prewarm, args.page, args.section, args.search, args.add_connection, args.windows_files
     )
 
 

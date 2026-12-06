@@ -289,7 +289,7 @@ hl.define_submap("global", function()
     bind("Super", "C", exec(default_app .. "code"), { id = "app.code", description = "Code editor" })
     bind("Super", "X", exec(default_app .. "text"), { id = "app.text", description = "Text editor" })
     bind("Super", "T", exec([=[Telegram]=]), { id = "app.telegram", description = "Telegram" })
-    bind("Super", "H", exec([=[QS_SETTINGS_PAGE=connections QS_SETTINGS_SECTION= QS_SETTINGS_SEARCH= qs -p "${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/$qsConfig/settings.qml"]=]), {
+    bind("Super", "H", exec([=["${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/$qsConfig/scripts/settings-app" --page connections]=]), {
         id = "app.vpn", description = "Network & VPN",
     })
     bind("Super+Shift", "W", exec([=[libreoffice]=]), { id = "app.office", description = "LibreOffice" })
