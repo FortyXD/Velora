@@ -21,6 +21,11 @@ class SessionSymbolPixelsTests(unittest.TestCase):
                                capture_output=True, text=True, timeout=10)
         if flags.returncode:
             self.skipTest('Qt Quick development libraries unavailable')
+        # The OpenGL scene graph needs a display on GLX builds, even with Qt's offscreen QPA.
+        xvfb = shutil.which('xvfb-run')
+        if not xvfb and not os.environ.get('DISPLAY'):
+            self.skipTest('requires Xvfb or an X display for the OpenGL scene graph')
+        virtual_display = [xvfb, '-a', '-s', '-screen 0 1440x1500x24 -nolisten tcp'] if xvfb else []
         with tempfile.TemporaryDirectory(prefix='velora-symbol-pixels-') as directory:
             root = Path(directory)
             fixture(root)
@@ -44,8 +49,8 @@ class SessionSymbolPixelsTests(unittest.TestCase):
                     qml.write_text('import QtQuick\nRectangle { width:1200; height:1320; color:"black"\n'
                                    + '\n'.join(cells) + '\n}\n')
                     image_path = root / 'pixels.png'
-                    result = subprocess.run([str(render), str(qml), str(image_path)],
-                        env={**os.environ, 'QT_QPA_PLATFORM': 'offscreen',
+                    result = subprocess.run([*virtual_display, str(render), str(qml), str(image_path)],
+                        env={**os.environ, 'QT_QPA_PLATFORM': 'xcb' if xvfb else 'offscreen',
                              'QT_QPA_PLATFORMTHEME': 'generic', 'QT_QUICK_BACKEND': 'rhi',
                              'QSG_RHI_BACKEND': 'opengl', 'QT_SCALE_FACTOR': '1'},
                         capture_output=True, text=True, timeout=15)
