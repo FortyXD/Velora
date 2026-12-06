@@ -453,12 +453,15 @@ class RecorderTests(unittest.TestCase):
         self.children.append(process)
         return process
 
-    def wait_file(self, path):
+    def wait_pid(self, path):
         deadline = time.monotonic() + 5
-        while not path.exists() and time.monotonic() < deadline:
+        while time.monotonic() < deadline:
+            if path.exists():
+                value = path.read_text().strip()
+                if value:
+                    return int(value)
             time.sleep(.01)
-        self.assertTrue(path.exists(), str(path))
-        return path.read_text()
+        self.fail(f"Timed out waiting for a PID in {path}")
 
     def wait_dead(self, pid):
         deadline = time.monotonic() + 5
@@ -511,7 +514,7 @@ signal.pause()
             "        while not pathlib.Path(" + repr(str(release)) + ").exists(): time.sleep(.01)\n"
             "    return result\n"
             "r.Recorder.publish=publish\n")
-        pid = int(self.wait_file(boundary))
+        pid = self.wait_pid(boundary)
         published = recorder.read_state(self.runtime)
         self.assertEqual(published["childPid"], pid)
         token = recorder.identity(pid)
@@ -549,7 +552,7 @@ signal.pause()
             "        guard()\n"
             "    return delayed\n"
             "r.child_guard=guarded\n")
-        pid = int(self.wait_file(marker))
+        pid = self.wait_pid(marker)
         process.kill(); process.wait(timeout=3)
         release.touch()
         self.wait_dead(pid)
