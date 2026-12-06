@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.3 — 2026-12-06
+
+- Arrange desktop widgets per monitor. Add folders, file shelves, notes, timers, media, weather and system readings to a layout.
+- Configure window layouts, touchpad gestures and workspace preview preloading. An optional performance overlay shows process and resource activity. Windows application support with Proton is opt-in.
+- Package transactions survive terminal and session closure. The desktop respects shutdown inhibitors during updates. The installer can repair interrupted Arch installations.
+- Saved Wi-Fi credentials and automatic reconnection are more reliable (#31). Settings loads pages on demand and offers an optional resident host, off by default (#33).
+- Improve lock-screen text and session icons (#34), bound wallpaper decode memory (#35), make Alt+Shift layout switching reliable (#36) and restore terminal interrupt and clipboard behavior (#37).
+
 ## 0.2.2 — 2026-11-27
 
 - Compare a desktop preset with the current setup before choosing which parts to apply. Wallpaper settings include recent backgrounds and previews of built-in animations. The lock screen and GDM greeter support separate backgrounds.
