@@ -1,4 +1,5 @@
 """Terminal input regressions on a private tmux socket, never the user's panes."""
+import errno
 import fcntl
 import os
 from pathlib import Path
@@ -75,7 +76,12 @@ class TerminalClipboardTests(unittest.TestCase):
         end = time.monotonic() + seconds
         while time.monotonic() < end:
             if select.select([self.master], [], [], .02)[0]:
-                os.read(self.master, 65536)
+                try:
+                    os.read(self.master, 65536)
+                except OSError as error:
+                    if error.errno != errno.EIO:
+                        raise
+                    self.fail(f"tmux client exited during attach or input (TERM={self.env['TERM']})")
 
     def reset(self, mode, keys='emacs'):
         self.command('copy-mode', '-q')
