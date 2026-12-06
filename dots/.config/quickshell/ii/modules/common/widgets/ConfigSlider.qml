@@ -21,6 +21,8 @@ RowLayout {
     property string buttonIcon: ""
     property string description: ""
     property alias value: slider.value
+    property alias stepSize: slider.stepSize
+    property alias tooltipContent: slider.tooltipContent
     property alias defaultValue: slider.defaultValue
     property alias defaultValueText: slider.defaultValueText
     property alias defaultHint: slider.defaultHint

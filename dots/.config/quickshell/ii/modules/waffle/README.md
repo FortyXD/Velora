@@ -1,6 +1,8 @@
-## Waffle
+# Waffle panel family
 
-A recreation of Windoes. It's WIP!
+Waffle supplies the Windows-inspired panel family for Velora. Its bar, Start menu,
+task view and notification surfaces are assembled by the [family entry point](../../panelFamilies/WaffleFamily.qml).
+The [shell source guide](../../README.md) explains how both families use the same settings and services.
 
 - If you install Velora, you can press Super+Alt+W to switch to this style.
 - If you're just copying the Quickshell config, run the config as usual (`qs -c ii`) then run `qs -c ii ipc call panelFamily cycle`

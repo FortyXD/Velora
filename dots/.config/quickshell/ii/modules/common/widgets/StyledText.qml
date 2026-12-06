@@ -10,7 +10,8 @@ Text {
     renderType: Text.NativeRendering
     verticalAlignment: Text.AlignVCenter
     property bool shouldUseNumberFont: /^\d+$/.test(root.text)
-    property var defaultFont: shouldUseNumberFont ? Appearance.font.family.numbers : Appearance.font.family.main
+    // Text can evaluate font.family before this binding runs during page creation.
+    property string defaultFont: shouldUseNumberFont ? Appearance.font.family.numbers : Appearance.font.family.main
     
     font {
         hintingPreference: Font.PreferDefaultHinting

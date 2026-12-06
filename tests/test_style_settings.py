@@ -64,6 +64,10 @@ class StyleSettingsTests(unittest.TestCase):
                 break;
             case 1:
                 if (root.named("advancedFileGrid")?.columns !== 2) return;
+                const previews = root.named("keepWindowPreviews");
+                if (!root.check(previews?.checked, "preview cache defaults on")) return;
+                previews.clicked();
+                if (!root.check(!previews.checked && !Config.options.resources.keepWindowPreviews, "disable preview cache")) return;
                 root.safetyLink = root.findSection(page, "safety");
                 root.safetyLink.clicked();
                 if (!root.check(page.tab === "safety", "open public network filters")) return;

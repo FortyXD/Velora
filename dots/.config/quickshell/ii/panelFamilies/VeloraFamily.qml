@@ -28,6 +28,8 @@ import qs.modules.ii.verticalBar
 import qs.modules.ii.wallpaperSelector
 import qs.modules.ii.windowSwitcher
 
+// The Velora panel family lives under modules/ii. A feature that never appears may have been
+// disabled by its PanelLoader condition here.
 Scope {
     PanelLoader { component: AppLibrary {} }
     PanelLoader { extraCondition: !Config.options.bar.vertical; component: Bar {} }
@@ -54,7 +56,6 @@ Scope {
     PanelLoader { component: Tour {} }
     PanelLoader { extraCondition: Config.options.bar.vertical; component: VerticalBar {} }
     PanelLoader { component: WallpaperSelector {} }
-    PanelLoader { component: WindowSwitcher {} }
     PanelLoader { component: SnapLayouts {} }
     PanelLoader { component: WindowMenu {} }
 }

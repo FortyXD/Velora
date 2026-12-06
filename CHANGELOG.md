@@ -12,7 +12,7 @@
 
 ## 0.2.1 — 2026-11-18
 
-- Toolbox, Quick Look, thumbnail management, recording, wallpaper palettes and battery analytics now use native Rust helpers. The sidebar's offline translator runs on demand and reuses its installed models.
+- Toolbox, File Preview, thumbnail management, recording, wallpaper palettes and battery analytics now use native Rust helpers. The sidebar's offline translator runs on demand and reuses its installed models.
 - Notes creates copy buttons for the visible list entries and releases them when hidden. Long notes still support editing, selection and autosave.
 - Added compositor window controls and touchpad gestures. Settings includes revised device, sound and notification controls, quiet hours and a theme palette editor. The lock screen, panel editor and window previews have also been updated.
 - Interactive Zsh sessions share persistent history (#21). Explicit AUR choices override saved installer preferences and diagnostics report missing requested AUR packages (#22).
@@ -24,7 +24,7 @@
 
 - AI launcher results and local Lens indexing have separate switches, both off by default. Semantic/vector preprocessing and media analysis are opt-in; turning off file search stops its background service. Existing provider and model choices are preserved.
 - Local assistance adds saved conversations, provider connections and reversible file operations with explicit approval. Choosing an installed model does not start inference.
-- Quick Look previews images, PDF, video, audio, text and archives. Native KDE file dialogs expose folder creation. New Dolphin configurations disable selection marks and do not enable Git status badges.
+- File Preview previews images, PDF, video, audio, text and archives. Native KDE file dialogs expose folder creation. New Dolphin configurations disable selection marks and do not enable Git status badges.
 - Integrated PRs #12–19: icon alignment, optional tmux links and battery analytics, stable workspace previews, popup click behavior, tray deduplication and safer display arrangement changes.
 - Installation includes the native services and file-dialog addon, optional Velora GDM styling and wallpaper synchronization. Graphical updates continue when Settings closes and allow retry after authorization is cancelled.
 - Fixed stale CMake configuration after moving a checkout and duplicate first-run setup windows. Package dependencies include the compiled OpenSSL ABI and KDE/Qt runtime libraries.

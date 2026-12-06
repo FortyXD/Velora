@@ -8,7 +8,7 @@ import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
 
-Scope { // Scope
+Scope {
     id: root
     property bool detach: false
     property bool pin: false
@@ -19,43 +19,49 @@ Scope { // Scope
         root.detach = !root.detach;
     }
 
-    Process { // Dodge cursor away, pin, move cursor back
-        id: pinWithFunnyHyprlandWorkaroundProc
-        property var hook: null
-        property int cursorX;
-        property int cursorY;
-        function doIt() {
-            command = ["hyprctl", "cursorpos"]
-            hook = (output) => {
+    // Changing the exclusive zone resizes the workspace. Move the pointer away
+    // during the resize, then restore the position captured before pinning.
+    Process {
+        id: pinCursorProcess
+        property var afterCommand: null
+        property int cursorX
+        property int cursorY
+
+        function saveCursorPosition() {
+            command = ["hyprctl", "cursorpos"];
+            afterCommand = (output) => {
                 cursorX = parseInt(output.split(",")[0]);
                 cursorY = parseInt(output.split(",")[1]);
-                doIt2();
-            }
+                moveCursorAside();
+            };
             running = true;
         }
-        function doIt2(output) {
+
+        function moveCursorAside() {
             command = ["bash", "-c", "hyprctl dispatch movecursor 9999 9999"];
-            hook = () => {
-                doIt3();
-            }
+            afterCommand = pinAndRestoreCursor;
             running = true;
         }
-        function doIt3(output) {
+
+        function pinAndRestoreCursor() {
             root.pin = !root.pin;
             command = ["bash", "-c", `sleep 0.01; hyprctl dispatch movecursor ${cursorX} ${cursorY}`];
-            hook = null
+            afterCommand = null;
             running = true;
         }
         stdout: StdioCollector {
             onStreamFinished: {
-                pinWithFunnyHyprlandWorkaroundProc.hook(text);
+                if (pinCursorProcess.afterCommand)
+                    pinCursorProcess.afterCommand(text);
             }
         }
     }
 
     function togglePin() {
-        if (!root.pin) pinWithFunnyHyprlandWorkaroundProc.doIt()
-        else root.pin = !root.pin;
+        if (root.pin)
+            root.pin = false;
+        else
+            pinCursorProcess.saveCursorPosition();
     }
 
     Component.onCompleted: {
@@ -65,6 +71,7 @@ Scope { // Scope
         sidebarLoader.item.contentParent.children = [root.sidebarContent];
     }
 
+    // Reparent the existing content so detaching preserves the chat, selection and focusable controls.
     onDetachChanged: {
         if (root.detach) {
             GlobalFocusGrab.removeDismissable(sidebarLoader.item) // Remove sidebar from the focus grab system

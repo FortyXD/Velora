@@ -15,6 +15,7 @@ import qs.modules.ii.sidebarRight.quickToggles.classicStyle
 Item {
     id: root
     property Item host: null
+    UsageSubscription { service: DateTime; counter: "uptimeUsers"; active: (root.host?.active ?? false) && uptimeContainer.visible }
     readonly property var options: root.host?.options ?? {}
     readonly property var buttons: root.options.buttons ?? SidebarCatalog.headerButtons.map(button => button.id)
     readonly property bool canEdit: (root.host?.column?.hasToggles ?? false) && Config.options.sidebar.quickToggles.style === "android"

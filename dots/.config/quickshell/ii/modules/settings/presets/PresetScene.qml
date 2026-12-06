@@ -90,6 +90,7 @@ Item {
             readonly property bool widgetsSettled: desktopWidgets.settled
             DesktopWidgetLayer {
                 id: desktopWidgets
+                screenName: root.monitor.output?.name ?? ""
                 width: parent.width; height: parent.height
                 x: root.widgetOffsetX / (root.screenScale || 1)
                 y: root.widgetOffsetY / (root.screenScale || 1)

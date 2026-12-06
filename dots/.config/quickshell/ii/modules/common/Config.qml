@@ -7,6 +7,8 @@ import Quickshell.Io
 import qs.modules.common.functions
 import qs.services
 
+// Typed view of the user's config.json, shared on disk by Settings and the panel. Wait for ready
+// before acting on saved options.
 Singleton {
     id: root
     readonly property bool isSettingsApp: Quickshell.appId === "org.velora.Settings"
@@ -14,7 +16,9 @@ Singleton {
     property alias options: configOptionsJsonAdapter
     property bool ready: false
     property int readWriteDelay: 50 // milliseconds
-    property bool blockWrites: false
+    // FileView feeds the saved bytes back into its JsonAdapter. Finish a debounced
+    // write in the same event turn so its snapshot cannot overwrite the next edit.
+    property bool blockWrites: true
     signal diskSynced()
 
     function savedAppearance() {
@@ -281,6 +285,10 @@ Singleton {
                     property list<string> disabledProviders: []
                 }
                 property JsonObject widgets: JsonObject {
+                    // Keep the shared desktop and the independently arranged monitors separately.
+                    property bool sharedLayout: true
+                    property var sharedInstances: null
+                    property var instances: null
                     property JsonObject clock: JsonObject {
                         property bool enable: true
                         property bool showOnlyWhenLocked: false
@@ -742,7 +750,9 @@ Singleton {
 
             property JsonObject resources: JsonObject {
                 property int updateInterval: 3000
+                property bool debugShowKeys: false
                 property int historyLength: 60
+                property bool keepWindowPreviews: true
             }
 
             property JsonObject tray: JsonObject {

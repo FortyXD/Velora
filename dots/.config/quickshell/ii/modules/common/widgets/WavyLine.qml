@@ -1,5 +1,6 @@
 import qs.modules.common
 import QtQuick
+import QtQuick.Window
 
 Canvas {
     id: root
@@ -8,6 +9,14 @@ Canvas {
     property color color: Appearance?.colors.colPrimary ?? "#685496"
     property real lineWidth: 4
     property real fullLength: width
+    property bool animate: true
+
+    FrameAnimation {
+        running: root.animate && root.visible && root.enabled && root.width > 0 && root.height > 0
+            && (root.Window.window?.visible ?? false) && root.Window.window.visibility !== Window.Minimized
+            && Appearance.animationSpeed > 0
+        onTriggered: root.requestPaint()
+    }
 
     onPaint: {
         var ctx = getContext("2d");

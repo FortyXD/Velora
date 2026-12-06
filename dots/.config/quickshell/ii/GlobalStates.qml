@@ -7,6 +7,8 @@ import Quickshell.Io
 pragma Singleton
 pragma ComponentBehavior: Bound
 
+// Transient UI state shared by panels in this Quickshell process. Standalone Settings has its own
+// instance.
 Singleton {
     id: root
     property bool barOpen: true
@@ -19,13 +21,33 @@ Singleton {
         barEditHovered = "";
     }
     onScreenLockedChanged: {
-        if (screenLocked) barEditing = false;
+        if (screenLocked) {
+            barEditing = false;
+            desktopArrangeScreen = "";
+        }
         lockExiting = false;
     }
     property bool lockEditorOpen: false // The full-size lock screen editor (modules/ii/lock/LockEditorWindow.qml)
     property bool lockExiting: false // Unlocked: the lock screen plays its way out (lock.animations) before it goes
     property bool crosshairOpen: false
     property bool desktopWidgetEditing: false // A desktop widget needs keyboard input on the background layer
+    property string desktopArrangeScreen: ""
+    property Item desktopDragOwner: null
+    GlobalShortcut {
+        name: "desktopWidgetDragCancel"
+        description: "Cancel moving a desktop widget"
+        onPressed: root.desktopDragOwner?.cancelDrag()
+    }
+    IpcHandler {
+        target: "desktopWidgetsEditor"
+        enabled: !Config.isSettingsApp
+        function arrange(screen: string): void {
+            if (root.screenLocked) return;
+            const name = screen || Hyprland.focusedMonitor?.name || Quickshell.screens[0]?.name;
+            if (name && Quickshell.screens.some(output => output.name === name))
+                root.desktopArrangeScreen = name;
+        }
+    }
     property bool sidebarLeftOpen: false
     property bool sidebarRightOpen: false
     property bool mediaControlsOpen: false

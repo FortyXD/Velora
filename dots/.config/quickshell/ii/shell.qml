@@ -10,6 +10,7 @@
 
 import "modules/common"
 import "modules/common/panels"
+import "modules/ii/windowSwitcher"
 import "services"
 import "panelFamilies"
 
@@ -22,11 +23,16 @@ import Quickshell.Hyprland
 ShellRoot {
     id: root
 
-    // Stuff for every panel family
+    // These surfaces stay available when the user switches panel families.
     ReloadPopup {}
     ThemeTransitionOverlay {}
     WindowSnapPreview {}
+    PanelLoader { component: WindowSwitcher {} }
     ConnectivityPromptWindow {}
+    LazyLoader {
+        active: DebugMonitor.collecting
+        component: DebugOverlay {}
+    }
 
     // This is the process that answers password and pairing requests, and keeps the daemon's settings up to date
     Binding {
@@ -35,8 +41,17 @@ ShellRoot {
         value: Config.options.connectivity?.agents ?? true
     }
     readonly property var connectivitySettings: ConnectivitySettings
+    Binding { target: WindowPreviews; property: "preload"; value: Config.ready && Config.options.resources.keepWindowPreviews }
     Binding { target: Lens; property: "mainShell"; value: true }
     Binding { target: Assistant; property: "mainShell"; value: true }
+    IpcHandler {
+        target: "desktopWidgets"
+        function barGuides(): string { return JSON.stringify(BarGuides.snapshot()); }
+        function change(payload: string): bool {
+            try { return DesktopWidgets.apply(JSON.parse(payload)); }
+            catch (error) { console.warn("[Widgets]", error); return false; }
+        }
+    }
     GlobalShortcut { name: "assistantStop"; description: "Stop the desktop assistant"; onPressed: Assistant.cancel() }
     // `qs -c ii ipc call themeTransition test`: the wave alone, over an unchanged screen
     IpcHandler {
@@ -49,14 +64,23 @@ ShellRoot {
     IpcHandler {
         target: "windowMode"
         function set(mode: string): void {
-            HyprlandSettings.setWindowMode(["floating", "canvas"].includes(mode) ? mode : "tiling");
+            HyprlandSettings.setWindowMode(mode);
         }
         function get(): string {
             return HyprlandSettings.windowMode;
         }
     }
+    Connections {
+        target: FreeWindows
+        function onCanvasActiveChanged() {
+            if (FreeWindows.canvasActive)
+                Quickshell.execDetached(["notify-send", "--transient", "--expire-time=9000", "-a", "Velora",
+                    Translation.tr("Infinite canvas"), FreeWindows.canvasNavigationHint]);
+        }
+    }
 
     Component.onCompleted: {
+        DebugMonitor.mainShell = true
         MaterialThemeLoader.syncTerminals = true
         MaterialThemeLoader.reapplyTheme()
         Hyprsunset.load()
@@ -103,6 +127,8 @@ ShellRoot {
         Config.options.panelFamily = families[nextIndex]
     }
 
+    // Wait for the saved family before constructing any family-specific layer windows. Both
+    // families share the services initialized above.
     component PanelFamilyLoader: LazyLoader {
         required property string identifier
         property bool extraCondition: true

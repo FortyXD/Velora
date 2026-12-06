@@ -31,7 +31,7 @@ Item {
     implicitWidth: root.editing ? Math.max(field.implicitWidth, label.implicitWidth) : label.implicitWidth
     implicitHeight: label.implicitHeight
 
-    StyledText {
+    ScalableText {
         id: label
         anchors.centerIn: parent
         visible: !root.editing
@@ -54,6 +54,7 @@ Item {
 
     TextField {
         id: field
+        renderType: TextInput.CurveRendering
         property bool invalid: false
         anchors.centerIn: parent
         visible: root.editing

@@ -13,6 +13,11 @@ Rectangle {
 
     color: Looks.colors.bg0
     implicitHeight: 48
+    BarGuideSource {
+        bar: root
+        atEnd: Config.options.waffles.bar.bottom
+        targets: [...bloatRow.children, ...appsRow.children, ...systemRow.children]
+    }
     
     Rectangle {
         id: border

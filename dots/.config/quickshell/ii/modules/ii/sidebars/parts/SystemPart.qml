@@ -15,6 +15,7 @@ import qs.modules.common.widgets
  */
 Rectangle {
     id: root
+    property UsageSubscription resourceSubscription: UsageSubscription { service: ResourceUsage; active: root.live }
     property Item host: null
     readonly property var options: root.host?.options ?? {}
     readonly property bool live: root.host?.active ?? false

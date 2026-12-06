@@ -1,4 +1,6 @@
 import QtQuick
+import Quickshell
+import qs.services
 import qs.modules.common
 import qs.modules.common.widgets
 import qs.modules.common.functions
@@ -79,9 +81,12 @@ Item {
     }
 
     // Desktop widgets take turns over a few spots, roughly where the real ones tend to land
-    readonly property var widgetOrder: ["clock", "weather", "systemMonitor", "media", "calendar", "countdown", "note", "pomodoro"]
     readonly property var spots: [[0.77, 0.56], [0.19, 0.40], [0.48, 0.32], [0.22, 0.74], [0.50, 0.70], [0.80, 0.24]]
-    readonly property var shownWidgets: root.barOnly ? [] : root.widgetOrder.filter(name => root.widgets?.[name]?.enable)
+    readonly property var shownWidgets: root.barOnly ? [] : DesktopWidgets.itemsFrom(root.widgets, Quickshell.screens[0]?.name ?? "")
+    readonly property var widgetPalette: ({
+        colLayer0: ColorUtils.applyAlpha(root.colSurface, 0.9), colLayer2Base: root.colPill,
+        colPrimary: root.colPrimary, colSecondary: root.previewPalette.secondary ?? root.colPrimary, colTertiary: root.colTertiary
+    })
 
     // Bar
     Item {
@@ -143,7 +148,7 @@ Item {
         width: dockRow.implicitWidth + 16 * root.u
         height: 58 * root.u
         radius: 18 * root.u
-        color: ColorUtils.applyAlpha(root.colSurface, 0.9)
+        color: root.widgetPalette.colLayer0
         Row {
             id: dockRow
             anchors.centerIn: parent
@@ -166,17 +171,18 @@ Item {
         model: root.shownWidgets
         delegate: Loader {
             id: widgetLoader
-            required property string modelData
+            required property var modelData
             required property int index
-            readonly property var config: root.widgets[modelData]
+            readonly property var config: DesktopWidgets.optionsFor(modelData, root.widgets, true)
+            readonly property size footprint: DesktopWidgets.sizeFor(modelData.type, config, modelData.size)
             readonly property var spot: root.spots[index % root.spots.length]
-            x: Math.max(4, Math.min(root.width - width - 4, root.width * spot[0] - width / 2))
-            y: Math.max(root.t + root.margin * 2 + 4, Math.min(root.height - height - 4, root.height * spot[1] - height / 2))
-            sourceComponent: modelData === "clock" ? (config.style === "digital" ? digitalClock : cookieClock)
-                : modelData === "calendar" ? calendarCard
-                : modelData === "systemMonitor" ? monitorCard
-                : modelData === "weather" ? weatherCard
-                : modelData === "media" ? mediaCard
+            x: Math.max(4, Math.min(root.width - width - 4, (modelData.placementStrategy === "free" ? modelData.x * root.width / (Quickshell.screens[0]?.width || 1280) : root.width * spot[0] - width / 2)))
+            y: Math.max(root.t + root.margin * 2 + 4, Math.min(root.height - height - 4, (modelData.placementStrategy === "free" ? modelData.y * root.height / (Quickshell.screens[0]?.height || 720) : root.height * spot[1] - height / 2)))
+            sourceComponent: modelData.type === "clock" ? (config.style === "digital" ? digitalClock : cookieClock)
+                : modelData.type === "calendar" ? calendarCard
+                : modelData.type === "systemMonitor" ? monitorCard
+                : modelData.type === "weather" ? weatherCard
+                : modelData.type === "media" ? mediaCard
                 : noteCard
         }
     }
@@ -428,10 +434,14 @@ Item {
 
     // Desktop widgets
     component Card: Rectangle {
-        readonly property string cardStyle: root.widgets?.cardStyle ?? "tonal"
-        radius: 18 * root.u
-        color: cardStyle === "transparent" ? "transparent"
-            : ColorUtils.applyAlpha(cardStyle === "surface" ? root.colSurface : root.colPrimaryContainer, 0.88)
+        readonly property var look: parent?.config?.appearance
+        readonly property color accent: DesktopWidgetStyle.accent(look?.accent, root.widgetPalette)
+        width: (parent?.footprint?.width ?? 0) * root.u
+        height: (parent?.footprint?.height ?? 0) * root.u
+        radius: DesktopWidgetStyle.radius(look?.corners, look?.design) * root.u
+        color: DesktopWidgetStyle.background(look?.background, root.widgetPalette, accent)
+        border.width: look?.design === "outline" ? 1 : 0
+        border.color: accent
     }
     Component {
         id: cookieClock
@@ -509,8 +519,6 @@ Item {
     Component {
         id: calendarCard
         Card {
-            width: 250 * root.u
-            height: 220 * root.u
             Grid {
                 anchors.centerIn: parent
                 columns: 7
@@ -531,24 +539,23 @@ Item {
     Component {
         id: monitorCard
         Card {
-            width: 270 * root.u
-            height: 200 * root.u
             Column {
+                id: meters
                 anchors.centerIn: parent
-                spacing: 20 * root.u
+                spacing: Math.min(20 * root.u, parent.height / 12)
                 Repeater {
                     model: [0.35, 0.62, 0.48, 0.8]
                     Rectangle {
                         required property real modelData
-                        width: 220 * root.u
-                        height: 14 * root.u
+                        width: meters.parent.width * 0.8
+                        height: Math.min(14 * root.u, meters.parent.height / 9)
                         radius: height / 2
                         color: ColorUtils.applyAlpha(root.colOn, 0.18)
                         Rectangle {
                             width: parent.width * parent.modelData
                             height: parent.height
                             radius: height / 2
-                            color: root.colPrimary
+                            color: meters.parent.accent
                         }
                     }
                 }
@@ -558,8 +565,6 @@ Item {
     Component {
         id: weatherCard
         Card {
-            width: 230 * root.u
-            height: 110 * root.u
             Row {
                 anchors.centerIn: parent
                 spacing: 14 * root.u
@@ -582,8 +587,6 @@ Item {
     Component {
         id: mediaCard
         Card {
-            width: 300 * root.u
-            height: 110 * root.u
             Rectangle {
                 id: albumArt
                 anchors.left: parent.left
@@ -616,8 +619,6 @@ Item {
     Component {
         id: noteCard
         Card {
-            width: 230 * root.u
-            height: 150 * root.u
             Column {
                 anchors.centerIn: parent
                 spacing: 14 * root.u

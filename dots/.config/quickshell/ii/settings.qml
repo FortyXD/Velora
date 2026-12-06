@@ -266,6 +266,8 @@ ApplicationWindow {
         if (root.searching) searchView.scheduleRefresh();
     }
 
+    // Give the selected page the only active loading slot. Warm the remaining pages in sidebar
+    // order once the window is usable.
     function loadNextPage() {
         if (!root.initialized) return;
         nextPageTimer.stop();
@@ -307,6 +309,8 @@ ApplicationWindow {
         }
     }
 
+    // Count failed loaders as settled so one broken page cannot stall the search index or prevent
+    // the others from loading.
     function pageFinished(loader) {
         if (root.loadingPage === loader) root.loadingPage = null;
         let settled = 0;
@@ -448,6 +452,11 @@ ApplicationWindow {
         const index = root.pageIndex(key);
         if (index < 0) return;
         root.setPage(index);
+        if ((key === "advanced" && sectionTitle === "windows-apps") || (key === "widgets" && sectionTitle)) {
+            root.pendingNavigation = {pageIndex: index, sectionKey: sectionTitle};
+            root.applyPendingNavigation();
+            return;
+        }
         if (key === "shortcuts") {
             root.currentPageItem?.clearShortcutFilters();
             root.pendingNavigation = {pageIndex: index, sectionKey: "shortcuts"};
@@ -490,7 +499,8 @@ ApplicationWindow {
             const page = root.pageItemAt(pageIndex);
             // Loading time is not a reveal retry: pageFinished wakes this when incubation ends.
             if (!page) return;
-            const item = target ?? (page ? root.findSection(page, sectionTitle) : null);
+            const requested = target ?? (page ? root.findSection(page, sectionTitle) : null);
+            const item = requested && page?.resolveSearchItem ? page.resolveSearchItem(requested) : requested;
             if (!page?.revealItem || !item || item.height <= 0) {
                 // Config/page construction can finish after the initial timer.
                 if (--attemptsRemaining > 0) restart();

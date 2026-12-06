@@ -127,6 +127,35 @@ Singleton {
         node[keys[keys.length - 1]] = value;
     }
 
+    // Theme files and their cover images travel between users. Only layout and
+    // appearance belong here. File targets and note bodies stay on the local machine.
+    function cleanWidgetPreset(widgets) {
+        if (!widgets) return;
+        if (widgets.note) {
+            delete widgets.note.text;
+            delete widgets.note.title;
+        }
+        for (const key of ["instances", "sharedInstances"]) {
+            if (!Array.isArray(widgets[key])) continue;
+            widgets[key] = widgets[key].filter(item => item && DesktopWidgets.entry(item.type)).map(item => {
+                const {uid, type, screen, x, y, size, placementStrategy} = item;
+                const options = Object.assign({}, item.options);
+                for (const key of ["text", "links", "folder", "path", "url"]) delete options[key];
+                if (type === "fileShelf" || type === "note" || type === "folder") delete options.title;
+                return {uid, type, screen, x, y, size, placementStrategy, options};
+            });
+        }
+        if (!Array.isArray(widgets.instances) && DesktopWidgets.catalog.some(def => widgets[def.type]?.enable !== undefined)) {
+            // Explicit per-type enable flags from an older preset select its original layout.
+            widgets.instances = null;
+        }
+        if ("instances" in widgets) {
+            if (widgets.sharedLayout === undefined)
+                widgets.sharedLayout = !widgets.instances?.some(item => item.screen !== "*");
+            if (widgets.sharedInstances === undefined) widgets.sharedInstances = null;
+        }
+    }
+
     // Keeps only the allowed paths of a config patch
     function filterConfig(config, paths) {
         let result = {};
@@ -364,6 +393,8 @@ Singleton {
     function finishTransitionIfReady() {
         completionTimer.restart();
     }
+    // Finish only the current preset application after both the compositor and wallpaper have
+    // settled. A second preset may have superseded the first.
     function completeTransition() {
         if (!root.applying || root.transitionApplyCount !== root.applyCount || root.waitingForColors || WallpaperTransition.changing) return;
         if (HyprlandSettings.applying) return;
@@ -628,6 +659,7 @@ Singleton {
             }
         }
         if (preset.dockWidgets) {
+            root.cleanWidgetPreset(preset.dockWidgets.config.background?.widgets);
             // Pinned apps are personal and don't travel with a look
             delete preset.dockWidgets.config.dock?.pinnedApps;
             delete preset.dockWidgets.config.dock?.pinnedAppCommands;
@@ -669,7 +701,7 @@ Singleton {
     }
 
     function exportText(id) {
-        let preset = Object.assign({}, root.find(id) ?? {});
+        let preset = root.readPreset(JSON.stringify(root.find(id) ?? {}));
         for (const key of ["id", "kind", "dir", "path"]) delete preset[key];
         return JSON.stringify(preset, null, 4);
     }
@@ -679,6 +711,7 @@ Singleton {
             ["__proto__", "prototype", "constructor"].includes(key) ? undefined : value);
         // Pinned apps and their launch commands belong to this machine.
         const dock = preset?.dockWidgets?.config?.dock;
+        root.cleanWidgetPreset(preset?.dockWidgets?.config?.background?.widgets);
         if (dock && typeof dock === "object") {
             delete dock.pinnedApps;
             delete dock.pinnedAppCommands;

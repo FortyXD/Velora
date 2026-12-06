@@ -473,6 +473,7 @@
         }
     },
     "resources": {
+        "debugShowKeys": false,
         "historyLength": 60,
         "updateInterval": 3000
     },

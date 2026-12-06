@@ -11,13 +11,21 @@ import qs.modules.common.functions
 SettingsDetailPage {
     id: root
     sectionTitles: ({
+        "windows-apps": Translation.tr("Windows applications"),
         sources: Translation.tr("Wallpaper sources"),
         safety: Translation.tr("Work safety"),
-        translation: Translation.tr("Translation")
+        translation: Translation.tr("Translation"),
+        debug: Translation.tr("Debug Mode")
     })
     readonly property string configPath: FileUtils.trimFileProtocol(Config.filePath)
     readonly property string configDir: FileUtils.parentDirectory(configPath)
     readonly property int overrideCount: Object.keys(HyprlandSettings.overrides).length
+
+    Binding {
+        target: DebugMonitor
+        property: "pageOpen"
+        value: root.pageShown && root.tab === "debug"
+    }
 
     component FileSection: ContentSection {
         Layout.minimumWidth: 0
@@ -162,6 +170,11 @@ SettingsDetailPage {
                         Config.options.workSafety.enable.clipboard ? Translation.tr("Clipboard") : ""].filter(Boolean).join(" · ") || Translation.tr("Off")
                 }
                 SettingsBranchLink {
+                    branch: windowsBranch
+                    buttonIcon: "apps"
+                    detail: Translation.tr("Proton, Windows installers and imported applications")
+                }
+                SettingsBranchLink {
                     branch: translationBranch
                     buttonIcon: "translate"
                     summary: Translation.languageName(localeInput.value)
@@ -193,6 +206,21 @@ SettingsDetailPage {
             ContentSection {
                 title: Translation.tr("Resources")
 
+                SettingsBranchLink {
+                    branch: debugBranch
+                    buttonIcon: "monitoring"
+                    detail: Translation.tr("Frame times, hardware readings and Velora processes")
+                    summary: DebugMonitor.enabled ? Translation.tr("On") : Translation.tr("Off")
+                }
+                ConfigSwitch {
+                    objectName: "keepWindowPreviews"
+                    buttonIcon: "photo_library"
+                    text: Translation.tr("Keep window previews in memory")
+                    description: Translation.tr("Prepare sharp thumbnails for Alt+Tab, workspaces and the dock. Uses up to 3 MiB of image data per open window.")
+                    autoToggle: false
+                    checked: Config.options.resources.keepWindowPreviews
+                    onClicked: Config.options.resources.keepWindowPreviews = !checked
+                }
                 ConfigSpinBox {
                     icon: "av_timer"
                     text: Translation.tr("Polling interval (ms)")
@@ -204,6 +232,62 @@ SettingsDetailPage {
                     onValueChanged: {
                         Config.options.resources.updateInterval = value;
                     }
+                }
+            }
+        }
+        WindowsAppsBranch { id: windowsBranch; page: root }
+        SettingsBranch {
+            id: debugBranch
+            page: root
+            key: "debug"
+            ContentSection {
+                title: Translation.tr("Debug Mode")
+                ConfigSwitch {
+                    objectName: "debugOverlaySwitch"
+                    buttonIcon: "monitoring"
+                    text: Translation.tr("Show performance overlay")
+                    description: Translation.tr("FPS and frame time update with each presentation, using the interval between the last two frames on each monitor.")
+                    autoToggle: false
+                    checked: DebugMonitor.enabled
+                    onClicked: HyprlandSettings.set("debug:overlay", !checked)
+                }
+                ConfigSwitch {
+                    objectName: "debugKeysSwitch"
+                    buttonIcon: "keyboard"
+                    text: Translation.tr("Show pressed keys")
+                    description: Translation.tr("Show held keys and the time from Hyprland receiving a press to the next frame displayed on each monitor.")
+                    enabled: DebugMonitor.enabled
+                    autoToggle: false
+                    checked: Config.options.resources.debugShowKeys
+                    onClicked: Config.options.resources.debugShowKeys = !checked
+                }
+            }
+            ContentSection {
+                visible: DebugMonitor.enabled
+                title: Translation.tr("Live readings")
+                description: Translation.tr("CPU and RAM are sampled every 100 ms. GPU, power and process readings are requested every 500 ms.")
+                DebugReadings {
+                    Layout.fillWidth: true
+                    Layout.margins: 10
+                    screens: Quickshell.screens
+                }
+            }
+            ContentSection {
+                visible: DebugMonitor.enabled
+                title: Translation.tr("Velora processes")
+                description: Translation.tr("Sorted by CPU usage. One fully used core is 100%. RSS is the RAM resident for each process.")
+                DebugProcessList {
+                    objectName: "debugProcessList"
+                    Layout.fillWidth: true
+                    visible: DebugMonitor.statusText === ""
+                    rows: DebugMonitor.sample?.processes ?? []
+                }
+                StyledText {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    visible: text !== ""
+                    text: DebugMonitor.statusText
+                    color: Appearance.colors.colSubtext
                 }
             }
         }

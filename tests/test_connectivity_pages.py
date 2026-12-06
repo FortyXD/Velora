@@ -333,7 +333,7 @@ class SettingsPagesTests(unittest.TestCase):
         cls.daemon = target / 'debug/velora-connectivityd'
         cls.fakes = target / 'debug/velora-connectivity-fakes'
 
-    def run_driver(self, driver, *, settings_page=None, service_overrides=None, page_sources=None, tool_stubs=None, screen_size=None, initial_config=None):
+    def run_driver(self, driver, *, settings_page=None, service_overrides=None, page_sources=None, tool_stubs=None, screen_size=None, initial_config=None, screens=None):
         with tempfile.TemporaryDirectory(prefix='velora-pages-') as directory:
             root = Path(directory)
             shell = root / 'shell'
@@ -387,10 +387,11 @@ class SettingsPagesTests(unittest.TestCase):
                                'QT_QPA_PLATFORM': 'offscreen', 'QT_QPA_PLATFORMTHEME': 'generic', 'QT_QUICK_BACKEND': 'software', 'FONTCONFIG_FILE': '/etc/fonts/fonts.conf'}
                 if settings_page is not None:
                     environment.update(QS_SETTINGS_PAGE=settings_page, QS_SETTINGS_SECTION='', QS_SETTINGS_SEARCH='')
-                if screen_size:
+                if screens or screen_size:
                     screen_file = root / 'screen.json'
-                    screen_file.write_text(json.dumps({'screens': [{'name': 'Test display', 'x': 0, 'y': 0,
-                        'width': screen_size[0], 'height': screen_size[1], 'logicalDpi': 96}]}))
+                    outputs = screens or [{'name': 'Test display', 'x': 0, 'y': 0, 'width': screen_size[0],
+                                           'height': screen_size[1], 'logicalDpi': 96}]
+                    screen_file.write_text(json.dumps({'screens': outputs}))
                     environment['QT_QPA_PLATFORM'] = 'offscreen:configfile=' + str(screen_file)
                 fakes = subprocess.Popen([str(self.fakes)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=environment)
                 self.assertEqual(fakes.stdout.readline().strip(), 'READY')
@@ -425,6 +426,80 @@ class SettingsPagesTests(unittest.TestCase):
         problems = [line for line in output.splitlines()
                     if PROBLEMS.search(line) and not IGNORED.search(line) and 'CHECK_' not in line]
         self.assertEqual(problems, [], output[-4000:])
+
+    def test_software_update_shows_background_progress_and_allows_finishing_the_current_revision(self):
+        command = '''#!/bin/sh
+state="$XDG_STATE_HOME/velora/gui-update.json"
+case "$1" in
+    update-settings) echo '{"automatic_checks":false}' ;;
+    components) echo '[]' ;;
+    update)
+        mkdir -p "$(dirname "$state")"
+        if [ ! -e "$state" ]; then
+            echo '{"status":"running","phase":"authorizing","tail":["linux downloading..."],"updated_at":1}' > "$state"
+        fi
+        sed '/phase_version/!s/"authorizing"/"downloading"/' "$state" ;;
+esac
+'''
+        output = self.run_driver('''
+import QtQuick
+import QtTest
+import Quickshell
+import Quickshell.Io
+import qs.modules.settings
+ShellRoot {
+    id: root
+    TestCase { id: input; when: false }
+    Process {
+        running: true
+        command: ["sh", "-ec", 'install -Dm755 "$1" "$HOME/.local/bin/velora"; "$HOME/.local/bin/velora" update --gui-status >/dev/null',
+                  "setup", Quickshell.shellPath("test-velora")]
+        onExited: code => { if (code === 0) loader.active = true; }
+    }
+    FloatingWindow {
+        implicitWidth: 960; implicitHeight: 750; visible: true
+        Loader { id: loader; anchors.fill: parent; active: false; sourceComponent: Component { UpdatesConfig {} } }
+    }
+    FileView { id: state; path: Quickshell.env("XDG_STATE_HOME") + "/velora/gui-update.json"; blockWrites: true }
+    property int step: 0
+    readonly property var phases: [
+        ["downloading", "Загружаем системные пакеты…"], ["verifying", "Проверяем загруженные пакеты…"],
+        ["packages", "Устанавливаем системные пакеты…"], ["authorizing", "Ждём подтверждения администратора…"],
+        ["building", "Готовим инструменты рабочего стола…"],
+        ["translator", "Готовим офлайн-переводчик…"],
+        ["configuring", "Применяем настройки рабочего стола…"]
+    ]
+    Timer {
+        interval: 100; repeat: true; running: true
+        onTriggered: {
+            const page = loader.item;
+            if (!page) return;
+            const title = input.findChild(page, "updateStatusMessage");
+            if (root.step < root.phases.length) {
+                if (title.text !== root.phases[root.step][1]) return;
+                if (page.installation.phase === "downloading" && page.installActivity() !== "Журнал загрузки · linux") return;
+                if (page.installation.phase === "building" && page.installActivity() !== "Журнал сборки · example v1.0") return;
+                root.step++;
+                const next = root.phases[root.step];
+                state.setText(JSON.stringify({status: next ? "running" : "failed", phase: next?.[0],
+                    tail: next?.[0] === "building" ? ["   Compiling example v1.0 (/tmp/source)"] : [],
+                    phase_version: 1, updated_at: root.step + 1}));
+            } else if (page.installation.status === "failed" && !page.busy) {
+                const button = input.findChild(page, "installUpdateButton");
+                page.updateStatus = {dirty:true, available:true, installation_pending:true, behind:0, current:"same", target:"same"};
+                if (!button.enabled || button.mainText !== "Завершить обновление") return;
+                page.updateStatus = {dirty:true, available:true, behind:1, current:"old", target:"new"};
+                if (!button.enabled) { console.log("DRIVER_PASS"); Qt.quit(); }
+            }
+        }
+    }
+    Timer { interval: 28000; running: true; onTriggered: {
+        console.log("CHECK_FAIL", root.step, JSON.stringify(loader.item?.installation), loader.item?.busy, state.text()); Qt.quit();
+    } }
+}
+''', page_sources={'test-velora': command}, initial_config={'language': {'ui': 'ru_RU'}})
+        self.assertIn('DRIVER_PASS', output, output[-6500:])
+        self.assert_clean('\n'.join(line for line in output.splitlines() if 'UpdatesConfig.qml' in line))
 
     def test_display_last_output_guard(self):
         output = self.run_driver('''

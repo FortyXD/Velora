@@ -11,6 +11,9 @@ case "$0" in
     *) VELORA_SHELL_DIR=$(CDPATH= cd -P "$(dirname "$(readlink -f "$0")")/.." && pwd) || exit 1 ;;
 esac
 export VELORA_SHELL_DIR
+if [ "${1:-}" = windows-apps ]; then
+    exec "$VELORA_SHELL_DIR/scripts/maintenance/velora.sh" "$@"
+fi
 if [ -n "${VELORA_HELPER:-}" ]; then
     exec "$VELORA_HELPER" "$@"
 elif [ -x "$HOME/.local/bin/velora-helper" ]; then

@@ -192,11 +192,11 @@ Checkout installations link configuration into the repository, so keep the check
 | `Super+Shift+I` | Toolbox |
 | `Super+N` | Quick settings and notifications |
 | `Super+L` | Lock the screen |
-| `Super+H` | Open Hiddify VPN |
+| `Super+H` | Open Settings → Network & VPN |
 
 Open **Settings → Presets** to save your current look. **Settings → Wallpaper** shows your three most recently applied backgrounds. You can preview one again, choose a picture or shuffle wallpapers. **Live wallpapers** lets you pick a video or preview a built-in animation. **Motion** controls playback and parallax. Manage daily pictures, online providers and their API keys in **Settings → Advanced → Wallpaper sources**.
 
-Import a VPN link or subscription with **Settings → Connections → From clipboard**, then choose **Connect**. In the GPU widget, hover to see the selected graphics profile and the discrete GPU’s actual power state. **Battery → Power analytics** shows the measured total alongside estimated application and system watts.
+Import a VPN link or subscription with **Settings → Network & VPN → From clipboard**, then choose **Connect**. In the GPU widget, hover to see the selected graphics profile and the discrete GPU’s actual power state. **Battery → Power analytics** shows the measured total alongside estimated application and system watts.
 
 ## Updates
 
@@ -238,7 +238,7 @@ If `velora` is not on your PATH yet, use `./velora` from the checkout or `~/.loc
 | --- | --- |
 | [Installation](docs/installation.md) | Prerequisites, optional components, source builds, troubleshooting, and recovery. |
 | [Updates](docs/updates.md) | GitHub channels, dependency management, automatic checks, and local edits. |
-| [Development](docs/development.md) | Repository structure and working on Velora. |
+| [Development](docs/development.md) | Source map, request flow, debugging and local tests. |
 | [Release process](docs/release.md) | Validation, packaging, and release preparation. |
 | [Gallery and recording](docs/screenshots.md) | Still images, GIF capture, demo profiles and artwork credits. |
 | [Third-party licensing](licenses/README.md) | Component licenses and attribution. |
@@ -248,15 +248,18 @@ If `velora` is not on your PATH yet, use `./velora` from the checkout or `~/.loc
 
 ```text
 velora                 Installation and maintenance command
-scripts/               Installer, linking, builds, and updates
+scripts/               CLI, configuration linker and graphical update worker
+scripts/installer/     Package builds, writable templates and recovery journals
+scripts/desktop/       KDE settings, login managers and GDM wallpaper integration
 dependencies/          Arch dependency components and system integration files
 packaging/             Arch package recipe template
 dots/.config/          Desktop shell and application configuration
 dots/.local/share/     Desktop integration, assets, and helper scripts
 home/                  Shell entry files
-dots-extra/            Optional application configurations and font sets
+resources/             Bundled fonts, greeter assets and optional configurations
+tools/                 Rust services, Hyprland and Qt plugins, demo recorder
 docs/                  Installation, updates, and development guides
-tests/                 Installer and updater regression tests
+tests/                 Python, QML, Lua and QEMU integration tests
 licenses/              Third-party notices and license texts
 ```
 

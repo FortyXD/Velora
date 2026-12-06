@@ -17,6 +17,7 @@ Canvas {
     property var alignment: Graph.Alignment.Left
 
     onValuesChanged: root.requestPaint()
+    onColorChanged: root.requestPaint()
     onPaint: {
         var ctx = getContext("2d")
         ctx.clearRect(0, 0, width, height)

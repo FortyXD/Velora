@@ -21,21 +21,26 @@ Item { // Player instance
     property real maxVisualizerValue: 1000 // Max value in the data points
     property int visualizerSmoothing: 2 // Number of points to average for smoothing
     property real radius
+    property real contentScale: 1
+    property real backgroundInset: px(Appearance.sizes.elevationMargin)
+    function px(value) { return Math.round(value * contentScale); }
     property bool live: true // False while out of sight (a closed sidebar): the position stops updating
+    readonly property real progress: player?.length > 0 ? player.position / player.length : 0
+    readonly property bool animateProgress: live && (player?.isPlaying ?? false)
 
     readonly property url displayedArtFilePath: /^file:\/\/\//i.test(artUrl) ? artUrl : coverArt.fileUrl
 
     component TrackChangeButton: RippleButton {
-        implicitWidth: 24
-        implicitHeight: 24
+        implicitWidth: root.px(24)
+        implicitHeight: root.px(24)
 
         property var iconName
         colBackground: ColorUtils.transparentize(blendedColors.colSecondaryContainer, 1)
         colBackgroundHover: blendedColors.colSecondaryContainerHover
         colRipple: blendedColors.colSecondaryContainerActive
 
-        contentItem: MaterialSymbol {
-            iconSize: Appearance.font.pixelSize.huge
+        contentItem: ScalableSymbol {
+            iconSize: root.px(Appearance.font.pixelSize.huge)
             fill: 1
             horizontalAlignment: Text.AlignHCenter
             color: blendedColors.colOnSecondaryContainer
@@ -72,18 +77,21 @@ Item { // Player instance
     property QtObject blendedColors: AdaptedMaterialScheme {
         color: artDominantColor
     }
+    property color backgroundColor: ColorUtils.applyAlpha(blendedColors.colLayer0, 1)
+    property bool showBackgroundArt: true
 
     StyledRectangularShadow {
         target: background
+        visible: root.backgroundColor.a > 0
     }
     Rectangle { // Background
         id: background
         anchors.fill: parent
-        anchors.margins: Appearance.sizes.elevationMargin
-        color: ColorUtils.applyAlpha(blendedColors.colLayer0, 1)
+        anchors.margins: root.backgroundInset
+        color: root.backgroundColor
         radius: root.radius
 
-        layer.enabled: true
+        layer.enabled: root.showBackgroundArt
         layer.effect: OpacityMask {
             maskSource: Rectangle {
                 width: background.width
@@ -94,8 +102,9 @@ Item { // Player instance
 
         StyledImage {
             id: blurredArt
+            visible: root.showBackgroundArt
             anchors.fill: parent
-            source: root.displayedArtFilePath
+            source: visible ? root.displayedArtFilePath : ""
             fillMode: Image.PreserveAspectCrop
             cache: false
             antialiasing: true
@@ -108,7 +117,7 @@ Item { // Player instance
 
             Rectangle {
                 anchors.fill: parent
-                color: ColorUtils.transparentize(blendedColors.colLayer0, 0.3)
+                color: ColorUtils.transparentize(root.backgroundColor, 0.3)
                 radius: root.radius
             }
         }
@@ -125,14 +134,14 @@ Item { // Player instance
 
         RowLayout {
             anchors.fill: parent
-            anchors.margins: 13
-            spacing: 15
+            anchors.margins: root.px(13)
+            spacing: root.px(15)
 
             Rectangle { // Art background
                 id: artBackground
                 Layout.fillHeight: true
                 implicitWidth: height
-                radius: Appearance.rounding.verysmall
+                radius: root.px(Appearance.rounding.verysmall)
                 color: ColorUtils.transparentize(blendedColors.colLayer1, 0.5)
 
                 layer.enabled: true
@@ -153,6 +162,7 @@ Item { // Player instance
                     fillMode: Image.PreserveAspectCrop
                     cache: false
                     antialiasing: true
+                    mipmap: true
 
                     width: size
                     height: size
@@ -161,12 +171,14 @@ Item { // Player instance
 
             ColumnLayout { // Info & controls
                 Layout.fillHeight: true
-                spacing: 2
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                spacing: root.px(2)
 
-                StyledText {
+                ScalableText {
                     id: trackTitle
                     Layout.fillWidth: true
-                    font.pixelSize: Appearance.font.pixelSize.large
+                    font.pixelSize: root.px(Appearance.font.pixelSize.large)
                     color: blendedColors.colOnLayer0
                     elide: Text.ElideRight
                     text: StringUtils.cleanMusicTitle(root.player?.trackTitle) || "Untitled"
@@ -175,10 +187,10 @@ Item { // Player instance
                     animationDistanceX: 6
                     animationDistanceY: 0
                 }
-                StyledText {
+                ScalableText {
                     id: trackArtist
                     Layout.fillWidth: true
-                    font.pixelSize: Appearance.font.pixelSize.smaller
+                    font.pixelSize: root.px(Appearance.font.pixelSize.smaller)
                     color: blendedColors.colSubtext
                     elide: Text.ElideRight
                     text: root.player?.trackArtist
@@ -192,12 +204,12 @@ Item { // Player instance
                     Layout.fillWidth: true
                     implicitHeight: trackTime.implicitHeight + sliderRow.implicitHeight
 
-                    StyledText {
+                    ScalableText {
                         id: trackTime
                         anchors.bottom: sliderRow.top
-                        anchors.bottomMargin: 5
+                        anchors.bottomMargin: root.px(5)
                         anchors.left: parent.left
-                        font.pixelSize: Appearance.font.pixelSize.small
+                        font.pixelSize: root.px(Appearance.font.pixelSize.small)
                         color: blendedColors.colSubtext
                         elide: Text.ElideRight
                         text: `${StringUtils.friendlyTimeForSeconds(root.player?.position)} / ${StringUtils.friendlyTimeForSeconds(root.player?.length)}`
@@ -209,6 +221,7 @@ Item { // Player instance
                             left: parent.left
                             right: parent.right
                         }
+                        spacing: root.px(5)
                         TrackChangeButton {
                             iconName: "skip_previous"
                             downAction: () => root.player?.previous()
@@ -224,10 +237,12 @@ Item { // Player instance
                                 active: root.player?.canSeek ?? false
                                 sourceComponent: StyledSlider { 
                                     configuration: StyledSlider.Configuration.Wavy
+                                    handleHeight: root.px(24)
+                                    animateWave: root.animateProgress
                                     highlightColor: blendedColors.colPrimary
                                     trackColor: blendedColors.colSecondaryContainer
                                     handleColor: blendedColors.colPrimary
-                                    value: root.player?.position / root.player?.length
+                                    value: root.progress
                                     onMoved: {
                                         root.player.position = value * root.player.length;
                                     }
@@ -244,9 +259,11 @@ Item { // Player instance
                                 active: !(root.player?.canSeek ?? false)
                                 sourceComponent: StyledProgressBar { 
                                     wavy: root.player?.isPlaying
+                                    animateWave: root.animateProgress
                                     highlightColor: blendedColors.colPrimary
                                     trackColor: blendedColors.colSecondaryContainer
-                                    value: root.player?.position / root.player?.length
+                                    value: root.progress
+                                    valueBarHeight: root.px(4)
                                 }
                             }
 
@@ -262,19 +279,19 @@ Item { // Player instance
                         id: playPauseButton
                         anchors.right: parent.right
                         anchors.bottom: sliderRow.top
-                        anchors.bottomMargin: 5
-                        property real size: 44
+                        anchors.bottomMargin: root.px(5)
+                        property real size: root.px(44)
                         implicitWidth: size
                         implicitHeight: size
                         downAction: () => root.player.togglePlaying();
 
-                        buttonRadius: root.player?.isPlaying ? Appearance?.rounding.normal : size / 2
+                        buttonRadius: root.player?.isPlaying ? root.px(Appearance.rounding.normal) : size / 2
                         colBackground: root.player?.isPlaying ? blendedColors.colPrimary : blendedColors.colSecondaryContainer
                         colBackgroundHover: root.player?.isPlaying ? blendedColors.colPrimaryHover : blendedColors.colSecondaryContainerHover
                         colRipple: root.player?.isPlaying ? blendedColors.colPrimaryActive : blendedColors.colSecondaryContainerActive
 
-                        contentItem: MaterialSymbol {
-                            iconSize: Appearance.font.pixelSize.huge
+                        contentItem: ScalableSymbol {
+                            iconSize: root.px(Appearance.font.pixelSize.huge)
                             fill: 1
                             horizontalAlignment: Text.AlignHCenter
                             color: root.player?.isPlaying ? blendedColors.colOnPrimary : blendedColors.colOnSecondaryContainer

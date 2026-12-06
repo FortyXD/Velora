@@ -274,6 +274,8 @@ QtObject {
         root.finished(false);
     }
 
+    // Apply the chosen window mode through the running shell, persist completion and signal whether
+    // to continue into the tour.
     function finish(tour) {
         if (root.navigationLocked) return;
         root.shell("windowMode", "set", root.choices.windows);
@@ -327,6 +329,7 @@ QtObject {
     // Names, descriptions and icons of the components offered
     readonly property var componentInfo: ({
         "applications": [Translation.tr("Everyday apps"), Translation.tr("A file manager, terminals and command-line helpers"), "folder_open"],
+        "windows-apps": [Translation.tr("Windows applications"), Translation.tr("Install and run Windows software with Proton"), "apps"],
         "vpn": [Translation.tr("VPN protocols"), Translation.tr("Manage VPN files, proxy links and subscriptions in Settings"), "vpn_key"],
         "toolbox": [Translation.tr("Tools"), Translation.tr("Convert files, download videos, QR codes, text from images"), "construction"],
         "appearance": [Translation.tr("Themes and fonts"), Translation.tr("Other apps in Velora's colors and fonts"), "palette"],
@@ -339,7 +342,7 @@ QtObject {
     // What's picked and still missing, each with its packages from the repositories and from the AUR
     // (a `velora` without that split gets AUR parts through the AUR helper, which installs both)
     readonly property var installItems: [
-        ...root.components.filter(item => (root.choices.components ?? []).includes(item.id) && !item.installed).map(item => ({
+        ...root.components.filter(item => (root.choices.components ?? []).includes(item.id) && !item.unavailableReason && (!item.installed || (item.optIn && !item.selected))).map(item => ({
             "id": item.id, "kind": "component",
             "repo": item.missingRepo ?? (item.aur ? [] : (item.missingNames ?? [])),
             "aur": item.missingAur ?? (item.aur ? (item.missingNames ?? []) : []),
