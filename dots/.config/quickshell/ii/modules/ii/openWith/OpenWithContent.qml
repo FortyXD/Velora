@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Io
 import Quickshell.Widgets
 import qs.services
 import qs.modules.common
@@ -26,6 +27,21 @@ Item {
 
     signal chosen(var app, bool remember)
     signal canceled()
+
+    readonly property var windowsPaths: (root.request?.uris ?? []).map(uri => FileUtils.localPath(uri))
+    readonly property bool windowsFiles: windowsPaths.length > 0 && windowsPaths.every(path =>
+        path.startsWith("/") && [".exe", ".msi"].some(ext => path.toLowerCase().endsWith(ext)))
+    property bool protonEnabled: false
+    Process {
+        id: protonStatus
+        running: root.windowsFiles
+        command: [Quickshell.shellPath("scripts/helper"), "windows-apps", "status"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try { root.protonEnabled = JSON.parse(text).enabled; } catch (_) { root.protonEnabled = false; }
+            }
+        }
+    }
 
     readonly property var recommended: root.request?.recommended ?? []
     readonly property var others: root.request?.others ?? []
@@ -180,6 +196,22 @@ Item {
                 }
             }
 
+            DialogButton {
+                objectName: "windowsOpenWith"
+                visible: root.windowsFiles
+                enabled: !protonStatus.running
+                buttonText: root.protonEnabled ? Translation.tr("Open with Proton…") : Translation.tr("Set up Windows applications…")
+                onClicked: {
+                    if (root.protonEnabled) {
+                        for (const path of root.windowsPaths)
+                            Quickshell.execDetached([Quickshell.shellPath("scripts/helper"), "windows-apps", "open", path]);
+                    } else {
+                        Quickshell.execDetached(["env", "QS_SETTINGS_PAGE=advanced", "QS_SETTINGS_SECTION=windows-apps",
+                            "QS_SETTINGS_SEARCH=", "QS_WINDOWS_FILES=" + JSON.stringify(root.windowsPaths), "qs", "-p", Quickshell.shellPath("settings.qml")]);
+                    }
+                    root.canceled();
+                }
+            }
             Rectangle { // Search, once every app is shown
                 visible: root.expanded
                 Layout.fillWidth: true

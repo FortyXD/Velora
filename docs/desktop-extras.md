@@ -8,7 +8,7 @@ to `keep`. Changes appear on the next GDM start; installation does not end a ses
 
 These features arrive through the normal **Settings > General > Software Update**
 flow or `velora update`; there is no separate administration panel. Dolphin's
-toolbar, the file-dialog addon, Quick Look and KDE preferences are installed in
+toolbar, the file-dialog addon, File Preview and KDE preferences are installed in
 the user's home directory. Administrator authorization is needed for missing
 system packages, the first GDM opt-in, or changed system resources. An unchanged
 GDM installation and already configured system services are checked without
@@ -25,8 +25,8 @@ cancelled authorization leave a **Retry update** button. Retrying also finishes 
 installation whose source download already succeeded. Progress and a private log
 are stored in `~/.local/state/velora/gui-update.json` and `gui-update.log`.
 
-The extension is restricted to GDM and the tested GNOME Shell **51.1** release.
-Other releases retain the standard login. Native GDM authentication, user and
+The extension runs in GDM on stable GNOME Shell **51.x** releases, including 51.2.
+Other major versions and prereleases use the standard login. Native GDM authentication, user and
 session selection, keyboard layout, accessibility and power controls remain in
 GNOME. System assets live under `/usr/share/gnome-shell/extensions/velora-greeter@velora`;
 the original configuration backup is `/var/lib/velora/greeter`. No GNOME library,
@@ -88,14 +88,69 @@ Dolphin's hover selection toggles are off by default. Git status badges remain
 opt-in under Dolphin's version-control plugins; installation and updates no longer
 enable the Git plugin automatically. These marks are independent of AI search.
 
-`velora preview PATH...` opens a separate Quick Look window. Space or Escape
+`velora preview PATH...` opens a separate File Preview window. Space or Escape
 closes it, Left/Right switches files, and Enter opens the current file in its
-default application. Dolphin's Quick Look service action uses Space; its previous
+default application. Dolphin's File Preview service action uses Space; its previous
 selection-mode shortcut moves to Shift+Space. Text fields keep ordinary typing.
 Images, GIF, video, audio, PDF, bounded text and archive listings are supported.
 Video starts muted; audio waits for Play. Unsupported or damaged files retain an
 Open action and metadata. PDF rendering and archive listing run in bounded child
 processes; archives are never extracted.
+
+### Desktop widgets
+
+Open **Settings → Widgets** or right-click the wallpaper and choose **Add widget**.
+**Same widgets on all screens** starts enabled. The map shows one desktop.
+Adding a widget, pinning a file, or moving a card updates every connected
+screen. Turn the switch off beside **Arrange on desktop** to arrange each
+monitor independently. The first split gives each screen its own copies.
+Velora remembers both layouts when you switch back. Previously configured
+per-monitor layouts are available in the separate mode.
+
+In the separate layout, drag a card to either display, or select it and use
+**Move to** or **Duplicate to** for a specific monitor. Right-click a widget
+on the desktop or its map and choose **Delete widget** to remove it.
+The card follows the pointer as you drag and settles into place on release.
+Cards of the same size share a width. Place two cards in a column or row by
+dragging until their edges line up with a guide, on the desktop or on the map.
+The same guides align a card with the edges or center of a visible bar block.
+A horizontal bar guides columns and a vertical bar guides rows. The block
+you line up with is outlined as you drag.
+Drop an existing card outside all monitor frames on the map to remove it.
+Press **Escape** before releasing to keep it. In a separate layout this
+removes the card from its source monitor. In a shared layout it removes the
+card from all screens.
+On the desktop, hold **Super** and drag the visible part of a card. Release to
+save the position or press **Escape** to cancel. **Arrange widgets** lets you
+use the mouse or arrow keys without holding Super.
+
+The map stays in place as you scroll through the catalog or the selected
+widget's settings. **Enlarge screen preview** shows the selected monitor
+on its own. **Collapse preview** restores the full map. Select a card or choose it from the list below the map to edit that
+instance. **Emptiest spot** and **Busiest spot** move the card to an area
+of the wallpaper with less or more detail. It keeps that spot as you move
+other cards.
+
+Search the catalog by name or purpose and use **+** to add the widget to the
+selected display. New widgets share the dock's background color and opacity.
+Under **Widget appearance**, the **Style** picker applies to the selected
+copy. It includes **Same as dock**, **Tonal**, **Surface**, **Transparent**,
+**Outlined**, **Classic** and the theme accent colors. **Custom style** opens
+the background, accent, design and corner controls. The copy remembers its
+custom settings when you switch styles. Catalog previews use
+sample data and stay still without starting sensors or opening your files.
+
+Drop files and folders from Dolphin onto a **File shelf** to pin links to them.
+You can also choose **Pin a folder** from the shelf's actions or its settings.
+In **Folder** or **File shelf**, right-click an entry to open it, preview it
+or copy its path. With an entry selected, **Space** opens File Preview and
+**Enter** opens the file.
+Each shelf keeps its own links and labels, including after duplication. A
+**Folder** widget follows the contents of one directory. **Tasks** shares its
+list with the sidebar. In **Favorite applications**, click **+** to search
+installed apps and check or uncheck them. The launcher shares these favorites.
+**Audio spectrum** draws a live curve from the current audio output, with
+bass on the left and treble on the right. The curve settles when playback stops.
 
 Official KDE packages provide Git integration, video/document thumbnails and
 Filelight disk usage analysis. Existing KDE settings are supplemented. The KDE
@@ -130,9 +185,16 @@ packages, snapshots, assertions and screenshot collection.
 
 ### Free windows and the infinite canvas
 
-Choose a window mode under **Settings → Desktop → Windows**. In Free windows,
-use the title bar or Alt+Space to minimize, maximize, restore or close a
-window. The dock, taskbar and Alt+Tab can restore it. Super+Down restores a
+Select a tile in **Settings → Desktop → How windows behave**, then open
+**Window settings**. Dwindle has controls for splits and resizing. Master
+has controls for the main area and the stack. Free windows has controls for
+remembering window geometry, snapping to nearby edges and dragging into snap
+layouts. Infinite canvas has controls for wheel zoom, the navigation minimap
+and its fit and reset shortcuts. **All window modes** contains the shared
+border and focus settings.
+
+In Free windows, use the title bar or Alt+Space to minimize, maximize, restore
+or close a window. The dock, taskbar and Alt+Tab can restore it. Super+Down restores a
 maximized window and minimizes a free window. Super+Z opens snap layouts.
 Drag the title bar to a side for half the screen, a corner for a quarter, or the
 top to maximize. A highlight shows the destination while you hold the mouse.
@@ -144,9 +206,11 @@ use their Motif hints and GTK frame extents. Changing a window's decoration
 preference updates the frame while it is open. Alt+Space offers a per-app override.
 
 On the infinite canvas, the workspaces and monitors look at one shared plane.
-Hold Super and drag the middle mouse button to pan. Super+wheel zooms around
-the pointer. On a touchpad, hold Super and scroll with two fingers to pan or
-pinch to zoom. Super+Home frames the open windows and Super+End returns to
+Hold Super (the Windows key) while navigating. With a mouse, press the scroll
+wheel and drag to move around, or turn the wheel to zoom around the pointer.
+On a touchpad, slide two fingers to move around or pinch to zoom.
+The desktop shows these gestures when you enter the canvas and in **Window settings**.
+Super+Home frames the open windows and Super+End returns to
 100%. Super+left drag moves a window and Super+right drag resizes it. A minimap
 appears during navigation. Maximizing uses the active monitor's work area.
 
@@ -154,9 +218,9 @@ The canvas saves each camera and the positions of each application's windows in
 `$XDG_STATE_HOME/velora/windows.json`. Free windows stores its per-window
 geometry in `window-geometry.lua` in the same directory, normally
 `~/.local/state/velora/`. Reopening an application restores its window
-positions. The installer builds the native module for Hyprland
-0.57.0. If the installed compositor has another ABI, Free windows stays
-available through the window menu, panel and shortcuts.
+positions. The installer uses a matching native module for Hyprland 0.57.x
+or builds one against the installed headers. Free windows also supports the
+window menu, panel and compositor shortcuts when the module is unavailable.
 
 ## Velora application themes
 

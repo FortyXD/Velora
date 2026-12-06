@@ -26,8 +26,8 @@ def module(name, relative):
 def describe(path, directory):
     return json.loads(subprocess.check_output([binary(), 'quicklook', '--directory', directory, '--', path]))
 
-greeter = module('greeter_test', 'scripts/greeter.py')
-kde = module('kde_test', 'scripts/kde.py')
+greeter = module('greeter_test', 'scripts/desktop/greeter.py')
+kde = module('kde_test', 'scripts/desktop/kde.py')
 
 
 class QuickLookTests(unittest.TestCase):
@@ -153,10 +153,10 @@ class ConfigurationTests(unittest.TestCase):
         run.assert_not_called()
 
     def test_changed_greeter_update_requires_normal_system_install(self):
-        with patch.object(velora.greeter, 'version', return_value='51.1'), \
+        with patch.object(velora.greeter, 'version', return_value='51.2'), \
                 patch.object(velora.greeter, 'is_current', return_value=False), patch.object(velora, 'run') as run:
             velora.configure_greeter('velora')
-        self.assertEqual(run.call_args.args[0][:4], ['sudo', 'python3', '-I', ROOT / 'scripts/greeter.py'])
+        self.assertEqual(run.call_args.args[0][:4], ['sudo', 'python3', '-I', ROOT / 'scripts/desktop/greeter.py'])
 
     def test_greeter_receipt_detects_changed_source_missing_files_and_restore(self):
         is_dir = Path.is_dir
@@ -168,7 +168,7 @@ class ConfigurationTests(unittest.TestCase):
                     patch.object(greeter, 'EXTENSION', root / 'extension'), \
                     patch.object(greeter, 'PROFILE', root / 'profile'), \
                     patch.object(greeter, 'SETTINGS', root / 'settings'), \
-                    patch.object(greeter, 'version', return_value='51.1'), \
+                    patch.object(greeter, 'version', return_value='51.2'), \
                     patch.object(greeter, 'enabled_extensions', return_value=[greeter.UUID]), \
                     patch.object(greeter, 'SYNC_CONFIG', root / 'sync.json'), \
                     patch.object(greeter, 'SYNC_STATE', root / 'sync-state'), \
@@ -244,3 +244,15 @@ class ConfigurationTests(unittest.TestCase):
         with patch.object(greeter, 'version', return_value='999'), patch.object(greeter, 'Transaction') as transaction:
             self.assertFalse(greeter.apply(ROOT))
             transaction.assert_not_called()
+
+    def test_greeter_reports_stable_releases_of_the_supported_series(self):
+        directory = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(greeter, 'SYNC_CONFIG', Path(directory) / 'sync.json'))
+        for release, supported in [('51.1', True), ('51.2', True), ('51.10.1', True),
+                                   ('50.9', False), ('52.0', False), ('510.1', False),
+                                   ('51.2.rc1', False), ('51.beta', False)]:
+            with self.subTest(release=release), patch.object(greeter.subprocess, 'check_output',
+                                                             return_value=f'GNOME Shell {release}\n'):
+                status = greeter.status()
+                self.assertEqual(status['gnome'], release)
+                self.assertEqual(status['supported'], supported)

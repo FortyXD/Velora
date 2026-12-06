@@ -86,6 +86,7 @@ PageScaffold {
             required property int index
             order: 3 + index
             readonly property var info: root.componentInfo[part.modelData.id]
+            readonly property bool active: modelData.installed && (!modelData.optIn || modelData.selected)
             readonly property bool chosen: root.chosenComponents.includes(part.modelData.id)
             readonly property var missing: part.modelData.missingNames ?? []
 
@@ -100,7 +101,7 @@ PageScaffold {
 
                 MouseArea {
                     anchors.fill: parent
-                    enabled: !part.modelData.installed
+                    enabled: !part.active && !part.modelData.unavailableReason
                     cursorShape: Qt.PointingHandCursor
                     onClicked: root.toggle("components", part.modelData.id)
                 }
@@ -130,7 +131,7 @@ PageScaffold {
                             }
                             StyledText {
                                 Layout.fillWidth: true
-                                text: part.modelData.installed ? part.info[1]
+                                text: part.modelData.unavailableReason ? Translation.tr(part.modelData.unavailableReason) : part.active ? part.info[1]
                                     : part.missing.length < part.modelData.packages
                                         ? Translation.tr("%1 — %2 of %3 packages are missing").arg(part.info[1]).arg(part.missing.length).arg(part.modelData.packages)
                                         : part.info[1]
@@ -140,10 +141,11 @@ PageScaffold {
                             }
                         }
                         InstalledBadge {
-                            visible: part.modelData.installed
+                            visible: part.active
                         }
                         StyledSwitch {
-                            visible: !part.modelData.installed
+                            visible: !part.active
+                            enabled: !part.modelData.unavailableReason
                             checked: part.chosen
                             onClicked: root.toggle("components", part.modelData.id)
                         }

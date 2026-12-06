@@ -66,7 +66,7 @@ repo = [
     "jsoncpp", # Persistent native window/camera geometry
     "extra-cmake-modules",
     "kio", # Velora KFileWidget toolbar plugin
-    "libarchive", # Quick Look archive listings (bsdtar)
+    "libarchive", # File Preview archive listings (bsdtar)
     "curl",
     "wget",
     "xdg-user-dirs",
@@ -218,4 +218,11 @@ aur = []
 description = "NetworkManager VPN plugins, WireGuard tools and sing-box for proxy VPNs"
 required = false
 repo = ["sing-box", "wireguard-tools", "networkmanager-openvpn", "networkmanager-openconnect", "networkmanager-vpnc", "networkmanager-l2tp", "networkmanager-pptp", "networkmanager-vpn-plugin-sstp", "networkmanager-strongswan"]
+aur = []
+
+[features.windows-apps]
+description = "Windows applications via Proton, with Dolphin and application menu integration"
+required = false
+opt_in = true
+repo = ["umu-launcher", "icoutils", "python-vdf", "cabextract", "unzip"]
 aur = []
