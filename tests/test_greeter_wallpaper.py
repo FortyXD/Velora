@@ -12,7 +12,7 @@ from unittest.mock import patch
 from sandbox_support import require_sandbox
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location('bridge', ROOT / 'scripts/greeter_wallpaper.py')
+spec = importlib.util.spec_from_file_location('bridge', ROOT / 'scripts/desktop/greeter_wallpaper.py')
 bridge = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bridge)
 

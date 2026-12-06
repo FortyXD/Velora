@@ -11,6 +11,7 @@ import tempfile
 
 
 def read_changes(journal):
+    """Return complete JSONL records. A truncated final append precedes any move of that target."""
     entries = []
     with Path(journal).open("rb") as source:
         for line in source:
@@ -27,6 +28,7 @@ def read_changes(journal):
 
 
 def record_change(journal, target, backup=""):
+    """Flush the recovery record before the caller moves or replaces the target."""
     entry = {"target": str(target), "backup": str(backup)}
     if backup:
         original = os.lstat(target)
@@ -44,6 +46,7 @@ def record_change(journal, target, backup=""):
 
 
 def move_to_backup(target, backup):
+    """Move a target into the backup, publishing a complete copy first on a different filesystem."""
     target = Path(target)
     try:
         os.rename(target, backup)

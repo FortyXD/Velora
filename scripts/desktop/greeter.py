@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 
 UUID = 'velora-greeter@velora'
-SUPPORTED = {'51.1'}
+SOURCE = Path(__file__).resolve().parents[2]
 STATE = Path('/var/lib/velora/greeter')
 EXTENSION = Path('/usr/share/gnome-shell/extensions') / UUID
 PROFILE = Path('/etc/dconf/profile/gdm')
@@ -22,7 +22,7 @@ SYNC_CONFIG = Path('/etc/velora/greeter-wallpaper.json')
 SYNC_STATE = Path('/var/lib/velora-greeter')
 SYNC_FILES = {
     'resources/greeter/palette.css.in': Path('/usr/lib/velora/greeter-palette.css.in'),
-    'scripts/greeter_wallpaper.py': Path('/usr/lib/velora/greeter-wallpaper.py'),
+    'scripts/desktop/greeter_wallpaper.py': Path('/usr/lib/velora/greeter-wallpaper.py'),
     'resources/greeter/velora-greeter-wallpaper.service': Path('/etc/systemd/system/velora-greeter-wallpaper.service'),
     'resources/greeter/velora-greeter-wallpaper.socket': Path('/etc/systemd/system/velora-greeter-wallpaper.socket'),
     'resources/greeter/velora-greeter-wallpaper-user.service': Path('/etc/systemd/user/velora-greeter-wallpaper.service'),
@@ -33,10 +33,12 @@ SYNC_USER_WANTS = Path('/etc/systemd/user/default.target.d/90-velora-greeter.con
 
 
 def sync_paths():
+    """Collect the system paths managed by the greeter wallpaper transport."""
     return {*SYNC_FILES.values(), SYNC_CONFIG, SYNC_SYSUSERS, SYNC_SYSTEM_WANTS, SYNC_USER_WANTS}
 
 
 def user_service(owner, action):
+    """Reload and control the wallpaper watcher on the owner's existing session bus."""
     if not Path(f'/run/user/{owner}/bus').exists():
         return
     account = pwd.getpwuid(owner)
@@ -47,6 +49,7 @@ def user_service(owner, action):
 
 
 def sync_owner(requested=None):
+    """Retain the configured desktop account across installations and validate a first-time owner."""
     # The login background is global. Updates by another account never take it over.
     owner = json.loads(SYNC_CONFIG.read_bytes())['owner_uid'] if SYNC_CONFIG.exists() else requested
     if type(owner) is not int or owner < 1000 or pwd.getpwuid(owner).pw_shell.endswith(('nologin', 'false')):
@@ -55,6 +58,7 @@ def sync_owner(requested=None):
 
 
 def install_sync(transaction, source, owner):
+    """Install the wallpaper bridge and activate its system socket and owner-side watcher."""
     for relative, target in SYNC_FILES.items():
         data = (source / relative).read_bytes().replace(b'@OWNER_UID@', str(owner).encode())
         transaction.write(target, data)
@@ -69,13 +73,15 @@ def install_sync(transaction, source, owner):
 
 
 def shader_assets(source):
+    """Enumerate the shader resources shared by the desktop preview and the greeter."""
     shaders = source / 'dots/.config/quickshell/ii/assets/shaders'
     names = ('aurora', 'liquid', 'grid', 'dunes', 'wallpaper-noise')
     return [source / 'resources/greeter/shaderWallpaper.js', *(shaders / f'{name}.glsl' for name in names)]
 
 
 def source_fingerprint(source):
-    paths = [source / 'scripts/greeter.py', *(source / name for name in SYNC_FILES),
+    """Hash the greeter installation inputs to detect stale deployed assets."""
+    paths = [source / 'scripts/desktop/greeter.py', *(source / name for name in SYNC_FILES),
              *(source / 'resources/greeter' / name for name in ('extension.js', 'stylesheet.css', 'metadata.json', 'logo.svg')),
              *(source / 'dots/.config/quickshell/ii/assets/images' / name for name in ('autumn.jpg', 'autumn.NOTICE.md'))]
     digest = hashlib.sha256()
@@ -102,17 +108,31 @@ def is_current(source):
 
 
 def version():
+    """Probe the installed GNOME Shell version for compatibility with the extension."""
     try:
         output = subprocess.check_output(['gnome-shell', '--version'], text=True)
-        return re.search(r'\b\d+\.\d+(?:\.\d+)?', output).group(0)
-    except (OSError, subprocess.CalledProcessError, AttributeError):
+    except (OSError, subprocess.CalledProcessError):
         return None
+    match = re.search(r'(?:^|\s)([0-9]\S*)\s*$', output)
+    return match[1] if match else None
+
+
+def supported_majors(source=SOURCE):
+    """Use the same Shell release series that GDM reads from the extension metadata."""
+    return json.loads((source / 'resources/greeter/metadata.json').read_bytes())['shell-version']
+
+
+def supports_version(release, source=SOURCE):
+    """Accept stable releases in a declared GNOME Shell series."""
+    match = re.fullmatch(r'([0-9]+)(?:\.[0-9]+)*', release or '')
+    return match is not None and match[1] in supported_majors(source)
 
 
 def status():
+    """Describe greeter support, backup state and the account that supplies its wallpaper."""
     current = version()
     return {'installed': (STATE / 'manifest.json').exists(), 'gnome': current,
-            'supported': current in SUPPORTED, 'supported_versions': sorted(SUPPORTED),
+            'supported': supports_version(current), 'supported_versions': [f'{major}.x' for major in supported_majors()],
             'extension': str(EXTENSION), 'backup': str(STATE),
             'effective_after': 'next GDM greeter start',
             'wallpaper_sync': {'installed': SYNC_CONFIG.is_file(),
@@ -121,6 +141,7 @@ def status():
 
 
 def atomic(path, data, mode=0o644):
+    """Replace a managed system file from a complete sibling temporary file with the requested mode."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as output:
         temporary = Path(output.name)
@@ -134,6 +155,7 @@ def atomic(path, data, mode=0o644):
 
 
 class Transaction:
+    """Track the original contents of greeter files across repeated applications of the theme."""
     def __init__(self):
         STATE.mkdir(parents=True, exist_ok=True)
         self.manifest = STATE / 'manifest.json'
@@ -154,6 +176,7 @@ class Transaction:
 
 
 def restore():
+    """Replay the greeter manifest and refresh the system configuration consumed at login."""
     (STATE / 'current.json').unlink(missing_ok=True)
     manifest = STATE / 'manifest.json'
     if not manifest.exists():
@@ -186,6 +209,7 @@ def restore():
 
 
 def enabled_extensions():
+    """Read the GDM extension list before adding Velora so other enabled extensions survive."""
     account = next((name for name in ('gdm-greeter', 'gdm') if any(user.pw_name == name for user in pwd.getpwall())), None)
     # GDM 51 creates an ephemeral greeter account only while running. Before its first
     # start, there is no per-user database; read system defaults with a fresh HOME.
@@ -203,7 +227,8 @@ def enabled_extensions():
 
 
 def apply(source, owner_uid=None):
-    if version() not in SUPPORTED:
+    """Install the version-matched GDM extension and wallpaper bridge with recoverable changes."""
+    if not supports_version(version(), source):
         print('This GNOME version is not verified; keeping the standard greeter.')
         return False
     if not Path('/usr/share/gdm').is_dir():
@@ -254,9 +279,10 @@ def apply(source, owner_uid=None):
 
 
 def main():
+    """Dispatch status, apply or restore for the greeter and report when the change becomes visible."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('status', 'apply', 'restore'))
-    parser.add_argument('--source', type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument('--source', type=Path, default=SOURCE)
     parser.add_argument('--owner-uid', type=int, default=int(os.environ.get('SUDO_UID', '0')))
     args = parser.parse_args()
     if args.action == 'status':

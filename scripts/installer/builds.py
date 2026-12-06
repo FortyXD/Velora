@@ -3,10 +3,21 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import platform
 import re
 import shutil
+import subprocess
 import tarfile
 import tempfile
+
+
+def build_workspace(prefix):
+    """Allocate a disposable build tree on the user's cache filesystem for large native builds."""
+    # Arch commonly mounts /tmp as tmpfs. Native build trees can occupy several GiB.
+    cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache").expanduser().absolute()
+    directory = cache / "velora/builds"
+    directory.mkdir(parents=True, exist_ok=True)
+    return tempfile.TemporaryDirectory(prefix=prefix, dir=directory)
 
 
 def copy_source(source, destination, root):
@@ -39,6 +50,7 @@ def copy_source(source, destination, root):
 
 
 def prepare_package(root, directory, metadata, run):
+    """Snapshot distributable files and embed their archive checksum and revision in a PKGBUILD."""
     directory.mkdir(parents=True, exist_ok=True)
     snapshot = directory / "snapshot/velora"
     snapshot.mkdir(parents=True)
@@ -51,6 +63,10 @@ def prepare_package(root, directory, metadata, run):
             if relative.is_absolute() or ".." in relative.parts:
                 raise ValueError("Invalid source path reported by Git")
             source = root / relative
+            # A directory replaced with a symlink can still have children in the
+            # Git index. Archive the link once and walk its target by its own name.
+            if any((root / parent).is_symlink() for parent in relative.parents if parent != Path(".")):
+                continue
             if (source.exists() or source.is_symlink()) and relative.parts[0] not in (".agents", ".aws", ".codex", ".git", "artifacts", "cache"):
                 copy_source(source, snapshot / relative, root)
     else:
@@ -72,7 +88,34 @@ def prepare_package(root, directory, metadata, run):
     return directory / "PKGBUILD"
 
 
+def missing_packages(packages, run):
+    """The packages that are not installed, counting ones provided by another package (curl-git provides curl)."""
+    packages = list(packages)
+    if not packages or not shutil.which("pacman"):
+        return packages
+    try:
+        # pacman -T prints the dependencies nothing installed satisfies and exits with 127 when there are some
+        result = subprocess.run(["pacman", "-T", "--", *packages], text=True, capture_output=True, timeout=120,
+                                env=dict(os.environ, LANG="C.UTF-8", LC_ALL="C.UTF-8"))
+        if result.returncode in (0, 127):
+            return [line.strip() for line in result.stdout.splitlines() if line.strip()]
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    installed = set(run(["pacman", "-Qq"], capture=True).splitlines())
+    return [pkg for pkg in packages if pkg not in installed]
+
+
+def verify_pacman_idle(run):
+    """Check the lock under pacman's configured database path before starting another transaction."""
+    database = Path(run(["pacman-conf", "DBPath"], capture=True, timeout=10))
+    lock = database / "db.lck"
+    if lock.exists():
+        raise ValueError(f"The pacman database is locked ({lock}). Wait for the package transaction to finish "
+                         "before retrying. If the machine lost power, inspect /var/log/pacman.log first.")
+
+
 def build_package(root, output, metadata, run, *, dry=False, install=False):
+    """Resolve the generated recipe's dependencies, build it unprivileged and optionally install the result."""
     if dry:
         print(f"  Would create a Velora source archive and PKGBUILD in a temporary build directory.")
         print(f"  Would save the built Arch package in {output}.")
@@ -80,13 +123,25 @@ def build_package(root, output, metadata, run, *, dry=False, install=False):
         if install:
             print("  Would install the resulting Velora package with sudo pacman -U.")
         return None
-    installed = set(run(["pacman", "-Qq"], capture=True).splitlines())
-    if "base-devel" not in installed or not shutil.which("makepkg"):
+    verify_pacman_idle(run)
+    if not shutil.which("makepkg"):
         run(["sudo", "pacman", "-Syu", "--needed", "--", "base-devel", "git", "python"])
     output.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="velora-package-") as temporary:
+    with build_workspace("velora-package-") as temporary:
         directory = Path(temporary)
         prepare_package(root, directory, metadata, run)
+        # Resolve the recipe that will actually be built, including architecture-specific dependencies.
+        info = run(["makepkg", "--printsrcinfo"], cwd=directory, capture=True)
+        keys = {"depends", "makedepends", "checkdepends"}
+        keys.update(f"{key}_{platform.machine()}" for key in tuple(keys))
+        requirements = {"base-devel"}
+        for line in info.splitlines():
+            key, _, value = line.strip().partition(" = ")
+            if key in keys:
+                requirements.add(value)
+        missing = missing_packages(sorted(requirements), run)
+        if missing:
+            run(["sudo", "pacman", "-Syu", "--needed", "--", *missing])
         run(["makepkg", "--force", "--syncdeps", "--cleanbuild", "--clean"], cwd=directory,
             env=dict(os.environ, PKGDEST=str(output)))
         packages = [Path(line) for line in run(["makepkg", "--packagelist"], cwd=directory,
@@ -101,6 +156,7 @@ def build_package(root, output, metadata, run, *, dry=False, install=False):
 
 
 def build_dependency(name, *, official, run, state, cache, dry=False, force=False):
+    """Rebuild a requested recipe when its revision or installed package differs from the saved record."""
     if not re.fullmatch(r"[a-zA-Z0-9@_+][a-zA-Z0-9@._+:-]*", name) or name.endswith("-bin"):
         raise ValueError(f"A source build requires a source package recipe, rather than a binary package: {name}")
     if dry:
@@ -108,7 +164,7 @@ def build_dependency(name, *, official, run, state, cache, dry=False, force=Fals
         print(f"  Would fetch {name} from {origin}, build with makepkg and install the result.")
         return
     cache.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix=f"velora-build-{name}-") as temporary:
+    with build_workspace(f"velora-build-{name}-") as temporary:
         workspace = Path(temporary)
         if official:
             run(["pkgctl", "repo", "clone", "--protocol", "https", name], cwd=workspace)

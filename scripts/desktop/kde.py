@@ -8,6 +8,7 @@ PREVIEW_ACTION = 'servicemenu_velora-preview.desktop::preview'
 
 
 def dolphin_toolbar(text):
+    """Return KXMLGUI XML with the folder action and preview shortcuts merged into the existing toolbar."""
     root = ET.fromstring(text)
     toolbar = root.find("ToolBar[@name='mainToolBar']")
     if toolbar is None:
@@ -29,6 +30,7 @@ def dolphin_toolbar(text):
 
 
 def configure(config):
+    """Apply renderer, thumbnail and shortcut preferences under the supplied KConfig root."""
     def read(file, group, key, default=''):
         return subprocess.check_output(['kreadconfig6', '--file', str(config / file), '--group', group,
                                         '--key', key, '--default', default], text=True).strip()

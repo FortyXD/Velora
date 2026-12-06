@@ -8,6 +8,7 @@ import tempfile
 
 
 def fingerprint(path):
+    """Identify files by content and symlinks by their stored destination for template comparison."""
     if path.is_symlink():
         return "link:" + os.readlink(path)
     if path.is_file():
@@ -24,6 +25,15 @@ def runtime_target(destination, relative):
     if not target.parent.resolve().is_relative_to(destination.resolve()):
         raise ValueError(f"A local directory symlink points outside the runtime: {target.parent}")
     return target
+
+
+def publish_template(source, target):
+    """Stage a single template beside its destination and atomically replace the old copy."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".velora-template-", dir=target.parent) as temporary:
+        staged = Path(temporary) / "template"
+        shutil.copy2(source, staged, follow_symlinks=False)
+        os.replace(staged, target)
 
 
 def sync_runtime(source, destination):
@@ -45,19 +55,14 @@ def sync_runtime(source, destination):
             if local_hash is not None and local_hash not in (baseline, incoming_hash):
                 if incoming_hash != baseline:
                     incoming = runtime_target(destination, Path(".incoming") / relative)
-                    incoming.parent.mkdir(parents=True, exist_ok=True)
-                    if incoming.is_symlink():
-                        incoming.unlink()
-                    shutil.copy2(path, incoming, follow_symlinks=False)
+                    publish_template(path, incoming)
                     conflicts.append(key)
                 current[key] = baseline
                 continue
             if target.is_dir() and not target.is_symlink():
                 raise ValueError(f"A directory blocks a runtime file: {target}")
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if target.is_symlink():
-                target.unlink()
-            shutil.copy2(path, target, follow_symlinks=False)
+            if local_hash != incoming_hash or path.lstat().st_mode != target.lstat().st_mode:
+                publish_template(path, target)
             current[key] = incoming_hash
     # Remove only obsolete templates that the user has not edited.
     legacy_settings = Path("dots/.config/illogical-impulse")

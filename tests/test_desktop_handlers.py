@@ -12,6 +12,40 @@ ROOT = Path(__file__).resolve().parents[1]
 HELPER = ROOT / 'tools/target/debug/velora-helper'
 
 
+class FileManagerFallbackTests(unittest.TestCase):
+    def test_removing_dolphin_restores_nautilus_and_preserves_a_user_override(self):
+        from native_helper import binary
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            apps = root / 'system/applications'
+            apps.mkdir(parents=True)
+            name = 'org.gnome.Nautilus.desktop'
+            (apps / name).write_text('[Desktop Entry]\nType=Application\nName=Files\nExec=nautilus %U\n'
+                                     'Categories=FileManager;\nMimeType=inode/directory;\n')
+            bindir = root / 'bin'
+            bindir.mkdir()
+            dolphin = bindir / 'dolphin'
+            dolphin.touch(mode=0o755)
+            env = dict(os.environ, HOME=tmp, PATH=str(bindir), XDG_CONFIG_HOME=str(root / 'config'),
+                       XDG_DATA_HOME=str(root / 'share'), XDG_DATA_DIRS=str(apps.parent))
+            command = [binary(), 'apps', 'sync']
+            subprocess.run(command, env=env, check=True, capture_output=True)
+            override = root / 'share/applications' / name
+            archives = override.with_name('folis-dolphin-archive.desktop')
+            self.assertIn('NoDisplay=true', override.read_text())
+            self.assertTrue(archives.is_file())
+            dolphin.unlink()
+            subprocess.run(command, env=env, check=True, capture_output=True)
+            self.assertFalse(override.exists())
+            self.assertFalse(archives.exists())
+            override.write_text('[Desktop Entry]\nName=My Files\n')
+            archives.write_text('[Desktop Entry]\nName=My Archives\n')
+            dolphin.touch(mode=0o755)
+            subprocess.run(command, env=env, check=True, capture_output=True)
+            self.assertEqual(override.read_text(), '[Desktop Entry]\nName=My Files\n')
+            self.assertEqual(archives.read_text(), '[Desktop Entry]\nName=My Archives\n')
+
+
 @unittest.skipUnless(all(shutil.which(tool) for tool in ('lua', 'gio', 'xdg-open', 'dbus-run-session')), 'desktop tools required')
 class BrowserDownloadTests(unittest.TestCase):
     def test_download_opens_the_registered_application_with_its_local_path(self):

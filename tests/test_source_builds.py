@@ -1,16 +1,26 @@
 """Source package and user-template behavior without installing host packages."""
 import io
+import errno
 import json
 from pathlib import Path
 import subprocess
 from unittest.mock import patch
 
-from test_velora import IsolatedTest, PROJECT, velora
-import builds
-from runtime import sync_runtime
+from test_velora import IsolatedTest, PROJECT, git, velora
+from installer import builds
+from installer.runtime import sync_runtime
 
 
 class SourceBuildTests(IsolatedTest):
+    def test_native_build_uses_disk_cache_and_releases_it_after_failure(self):
+        with self.assertRaisesRegex(OSError, "build failed"):
+            with builds.build_workspace("velora-package-") as tmp:
+                workspace = Path(tmp)
+                self.assertEqual(workspace.parent, self.base / "cache/velora/builds")
+                (workspace / "partial-object").touch()
+                raise OSError("build failed")
+        self.assertFalse(workspace.exists())
+
     def test_core_source_option_excludes_binary_package_installation(self):
         args = velora.parser().parse_args(["install", "--build-from-source"])
         features, _ = velora.selected_features(args)
@@ -80,6 +90,42 @@ class SourceBuildTests(IsolatedTest):
             self.assertTrue(all(call.kwargs.get("dry") for call in run.call_args_list))
         self.assertFalse(output.exists())
 
+    def test_existing_build_tools_and_missing_recipe_dependency_use_a_full_upgrade(self):
+        output = self.base / "packages"
+        package = output / "velora-1-1-any.pkg.tar.zst"
+        commands = []
+        def run(command, **kwargs):
+            commands.append(command)
+            if command == ["pacman-conf", "DBPath"]:
+                return str(self.base / "db")
+            if command == ["makepkg", "--printsrcinfo"]:
+                return "pkgbase = velora\n\tdepends = python>=3.11\n\tmakedepends_x86_64 = cmake\n\tmakedepends_aarch64 = other"
+            if command == ["makepkg", "--packagelist"]:
+                package.touch()
+                return str(package)
+            return ""
+        with patch.object(builds, "prepare_package"), patch.object(builds.platform, "machine", return_value="x86_64"), \
+                patch.object(builds.shutil, "which", return_value="/usr/bin/makepkg"), \
+                patch.object(builds, "missing_packages", return_value=["cmake"]) as missing:
+            builds.build_package(PROJECT, output, {}, run)
+        missing.assert_called_once_with(["base-devel", "cmake", "python>=3.11"], run)
+        self.assertEqual(commands[2], ["sudo", "pacman", "-Syu", "--needed", "--", "cmake"])
+        self.assertIn("--syncdeps", commands[3])
+
+    def test_second_install_respects_an_existing_pacman_lock_in_the_configured_database(self):
+        database = self.base / "custom-package-db"
+        database.mkdir()
+        lock = database / "db.lck"
+        lock.touch()
+        with patch.object(velora, "run", return_value=str(database)) as run:
+            with self.assertRaisesRegex(ValueError, "pacman database is locked"):
+                velora.preflight(velora.parser().parse_args(["install", "--yes"]), {})
+            with self.assertRaisesRegex(ValueError, "pacman database is locked"):
+                builds.build_package(PROJECT, self.base / "packages", {}, run)
+            self.assertTrue(all(call.args[0] == ["pacman-conf", "DBPath"] for call in run.call_args_list))
+        self.assertTrue(lock.exists())
+        self.assertFalse((self.base / "packages").exists())
+
     def test_package_snapshot_contains_sources_and_omits_runtime_settings(self):
         source = self.base / "source"
         (source / "packaging/arch").mkdir(parents=True)
@@ -118,6 +164,27 @@ class SourceBuildTests(IsolatedTest):
         with self.assertRaisesRegex(ValueError, "outside the project"):
             builds.copy_source(source / "link", self.base / "copy", source)
 
+    def test_snapshot_preserves_a_relocated_directory_while_old_paths_are_in_the_index(self):
+        source = self.base / "source"
+        original = source / "dots-extra"
+        original.mkdir(parents=True)
+        (original / "example").write_text("optional config")
+        git(source, "init")
+        git(source, "add", "dots-extra")
+        destination = source / "resources/optional-configs"
+        destination.parent.mkdir()
+        original.rename(destination)
+        original.symlink_to(destination.relative_to(source), target_is_directory=True)
+        recipe = source / "packaging/arch/PKGBUILD.in"
+        recipe.parent.mkdir(parents=True)
+        recipe.write_text("@VERSION@ @SHA256@")
+
+        build = self.base / "build"
+        builds.prepare_package(source, build, {"version": "1", "source_revision": "a" * 40}, velora.run)
+        snapshot = build / "snapshot/velora"
+        self.assertEqual((snapshot / "dots-extra").readlink(), Path("resources/optional-configs"))
+        self.assertEqual((snapshot / "dots-extra/example").read_text(), "optional config")
+
 
 class RuntimeTemplateTests(IsolatedTest):
     def setUp(self):
@@ -134,6 +201,45 @@ class RuntimeTemplateTests(IsolatedTest):
         self.file.write_text("updated upstream")
         self.assertEqual(sync_runtime(self.source, self.runtime), [])
         self.assertEqual((self.runtime / self.file.relative_to(self.source)).read_text(), "updated upstream")
+
+    def test_short_write_preserves_the_previous_template_and_allows_retry(self):
+        from installer import runtime
+        sync_runtime(self.source, self.runtime)
+        relative = self.file.relative_to(self.source)
+        target = self.runtime / relative
+        self.file.write_text("updated upstream")
+
+        def partial_copy(source, destination, **kwargs):
+            Path(destination).write_text("upd")
+            raise OSError(errno.ENOSPC, "disk full")
+
+        with patch.object(runtime.shutil, "copy2", side_effect=partial_copy), self.assertRaises(OSError):
+            sync_runtime(self.source, self.runtime)
+        self.assertEqual(target.read_text(), "original")
+        self.assertEqual(sync_runtime(self.source, self.runtime), [])
+        self.assertEqual(target.read_text(), "updated upstream")
+
+        target.write_text("local edits")
+        self.file.write_text("next version")
+        self.assertEqual(sync_runtime(self.source, self.runtime), [relative.as_posix()])
+        self.file.write_text("another version")
+        with patch.object(runtime.shutil, "copy2", side_effect=partial_copy), self.assertRaises(OSError):
+            sync_runtime(self.source, self.runtime)
+        self.assertEqual(target.read_text(), "local edits")
+        self.assertEqual((self.runtime / ".incoming" / relative).read_text(), "next version")
+
+    def test_template_can_change_between_a_file_and_a_dangling_symlink(self):
+        sync_runtime(self.source, self.runtime)
+        target = self.runtime / self.file.relative_to(self.source)
+        self.file.unlink()
+        self.file.symlink_to("elsewhere")
+        self.assertEqual(sync_runtime(self.source, self.runtime), [])
+        self.assertEqual(target.readlink(), Path("elsewhere"))
+        self.file.unlink()
+        self.file.write_text("regular file")
+        self.assertEqual(sync_runtime(self.source, self.runtime), [])
+        self.assertFalse(target.is_symlink())
+        self.assertEqual(target.read_text(), "regular file")
 
     def test_local_edits_survive_with_incoming_conflict_copy(self):
         sync_runtime(self.source, self.runtime)

@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from test_velora import IsolatedTest, velora
-import login_manager as manager
+from desktop import login_manager as manager
 
 
 def inventory(*names, active=None, enabled=None, configured=None, target="graphical.target"):
@@ -17,11 +17,44 @@ def inventory(*names, active=None, enabled=None, configured=None, target="graphi
 
 
 class LoginManagerTests(IsolatedTest):
+    def test_legacy_unattended_update_keeps_the_existing_login_choice(self):
+        args = velora.parser().parse_args(["install", "--yes"])
+        saved = {"without": ["appearance"]}
+        with patch.object(velora, "available_greeter_supported", return_value=True):
+            for state in (inventory(), inventory("sddm", active="sddm", enabled="sddm", configured="sddm")):
+                self.assertEqual(velora.login_plan(args, saved, state), ("skip", "keep"))
+                self.assertEqual(velora.login_plan(args, dict(saved, login_theme="velora"), state), ("gdm", "velora"))
+
+    def test_broken_system_bus_policy_stops_boot_changes_and_names_the_file(self):
+        vendor = self.base / "usr/share/dbus-1"
+        administrator = self.base / "etc/dbus-1/system.d"
+        (vendor / "system.d").mkdir(parents=True)
+        administrator.mkdir(parents=True)
+        self.assertTrue(manager.system_bus_policy_errors(self.base))
+        (vendor / "system.conf").write_text("<busconfig/>")
+        (administrator / "local.conf").write_text('<busconfig><policy user="root"/></busconfig>')
+        (administrator / "bad.conf.pacnew").write_text("ignored")
+        self.assertEqual(manager.system_bus_policy_errors(self.base), [])
+        gdm = vendor / "system.d/gdm.conf"
+        gdm.write_bytes(b"")
+        problems = manager.system_bus_policy_errors(self.base)
+        self.assertEqual(len(problems), 1)
+        self.assertIn(str(gdm), problems[0])
+        gdm.write_bytes(b'<?xml version="1.0" encoding="broken-encoding"?><busconfig/>')
+        self.assertIn(str(gdm), manager.system_bus_policy_errors(self.base)[0])
+        run = Mock()
+        with patch.object(manager, "system_bus_policy_errors", return_value=problems):
+            with self.assertRaisesRegex(ValueError, "gdm.conf"):
+                manager.configure("gdm", run, inventory=inventory(target="multi-user.target"))
+            self.assertEqual([call.args[0] for call in run.call_args_list], [["sudo", "pacman", "-Syu", "--needed", "--", "gdm"]])
+            with self.assertRaisesRegex(ValueError, "gdm.conf"):
+                velora.preflight(velora.parser().parse_args(["install", "--yes"]), {})
+
     def test_automatic_themed_login_choices(self):
         args = velora.parser().parse_args(["install", "--yes"])
         for name in ("sddm", "gdm"):
             state = inventory(name, active=name, enabled=name, configured=name)
-            with patch.object(velora.greeter, "version", return_value="51.1"):
+            with patch.object(velora.greeter, "version", return_value="51.2"):
                 self.assertEqual(velora.login_plan(args, {}, state), ("gdm", "velora"))
                 self.assertEqual(velora.login_plan(args, {"login_manager": "skip", "login_theme": "keep"}, state), ("skip", "keep"))
         args.login_theme = "keep"
@@ -31,10 +64,14 @@ class LoginManagerTests(IsolatedTest):
     def test_available_arch_version_and_an_unconfigured_login(self):
         args = velora.parser().parse_args(["install", "--yes"])
         with patch.object(velora.greeter, "version", return_value=None), patch.object(velora, "run") as run:
-            run.return_value = "Version         : 1:51.1-1.1"
-            self.assertEqual(velora.login_plan(args, {}, inventory()), ("gdm", "velora"))
-            run.return_value = "Version         : 1:51.2-1"
-            self.assertEqual(velora.login_plan(args, {}, inventory()), ("skip", "keep"))
+            for package in ("1:51.1-1.1", "1:51.2-1", "51.3.1-2"):
+                with self.subTest(package=package):
+                    run.return_value = f"Version         : {package}"
+                    self.assertEqual(velora.login_plan(args, {}, inventory()), ("gdm", "velora"))
+            for package in ("1:52.0-1", "1:51.beta-1"):
+                with self.subTest(package=package):
+                    run.return_value = f"Version         : {package}"
+                    self.assertEqual(velora.login_plan(args, {}, inventory()), ("skip", "keep"))
             args.skip_packages = True
             run.reset_mock()
             self.assertEqual(velora.login_plan(args, {}, inventory()), ("skip", "keep"))

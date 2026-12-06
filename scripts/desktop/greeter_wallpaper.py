@@ -100,6 +100,7 @@ def active_desktop(uid):
 
 
 def receive(connection, size, deadline):
+    """Read exactly the requested number of bytes within one shared deadline for the connection."""
     data = bytearray()
     while len(data) < size:
         remaining = deadline - time.monotonic()
@@ -114,6 +115,7 @@ def receive(connection, size, deadline):
 
 
 def read_frame(connection):
+    """Validate the wire header and payload bounds before handing pixels or palette data to the publisher."""
     deadline = time.monotonic() + 4
     magic, width, height = HEADER.unpack(receive(connection, HEADER.size, deadline))
     shader = None
@@ -145,6 +147,7 @@ def read_frame(connection):
 
 
 def atomic(path, data):
+    """Publish a complete greeter asset by replacing a sibling temporary file."""
     # STATE is service-owned, never writable by callers. Replace, never follow links.
     with tempfile.NamedTemporaryFile(dir=path.parent, prefix='.pending-', delete=False) as output:
         temporary = Path(output.name)
@@ -222,6 +225,7 @@ def publish(frame, authorized):
 
 
 def handle(connection, owner, last_update=0):
+    """Authenticate the socket peer and recheck the active session before publishing its update."""
     _, uid, _ = struct.unpack('3i', connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
     if uid != owner or not active_desktop(owner):
         raise PermissionError('Only the configured active local account may change the login wallpaper')
@@ -233,6 +237,7 @@ def handle(connection, owner, last_update=0):
 
 
 def serve():
+    """Accept wallpaper frames on the systemd socket and exit after an idle timeout."""
     owner = configuration()['owner_uid']
     if os.geteuid() == 0:
         raise PermissionError('The wallpaper service must not run as root')
@@ -321,6 +326,7 @@ def encode(kind='', moving=True):
 
 
 def decode(path, *, motion=False):
+    """Open the selected local media and decode through a resource-limited worker."""
     fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
     try:
         info = os.fstat(fd)
@@ -364,6 +370,7 @@ def decode(path, *, motion=False):
 
 
 def send(data):
+    """Submit an encoded frame to the greeter socket and require its publication acknowledgement."""
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
         connection.settimeout(15)
         connection.connect(SOCKET)
@@ -374,6 +381,7 @@ def send(data):
 
 
 def shader_settings(config, palette_path):
+    """Encode an allowed animated wallpaper preset from desktop configuration and palette data."""
     background = config.get('background', {})
     options = background.get('shaderWallpaper', {})
     name = options.get('name') if isinstance(options, dict) else None
@@ -409,6 +417,7 @@ def shader_settings(config, palette_path):
 
 
 def local_path(value):
+    """Convert a local file URI or path into a filesystem path for the watcher."""
     from urllib.parse import urlsplit, unquote
     value = str(value)
     if value.startswith('file:'):
@@ -423,6 +432,7 @@ def local_path(value):
 
 
 def desktop_palette(path, overrides):
+    """Read bounded desktop color data and encode the role values for the greeter."""
     with path.open('rb') as source:
         data = source.read(8193)
     if len(data) > 8192:
@@ -447,12 +457,14 @@ def desktop_palette(path, overrides):
 
 
 def luminance(color):
+    """Compute relative luminance from a hexadecimal sRGB color."""
     channels = (v / 255 for v in bytes.fromhex(color[1:]))
     linear = [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in channels]
     return sum(v * weight for v, weight in zip(linear, (.2126, .7152, .0722)))
 
 
 def watch():
+    """Coalesce desktop wallpaper and palette changes from the configured owner's session."""
     from gi.repository import Gio, GLib
     owner = configuration()['owner_uid']
     if owner != os.getuid():
@@ -471,6 +483,7 @@ def watch():
     pending = 0
 
     def refresh():
+        """Coalesce pending changes and publish updated wallpaper or palette data when the inputs change."""
         nonlocal last_key, last_error, pending, failed_decode, last_palette
         pending = 0
         try:
@@ -584,6 +597,7 @@ def watch():
 
 
 def main():
+    """Select the socket server, session watcher or one-shot encoder and sync commands."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('serve', 'watch', 'encode', 'sync'))
     parser.add_argument('image', nargs='?')

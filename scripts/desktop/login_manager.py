@@ -7,6 +7,7 @@ import re
 import shlex
 import shutil
 import subprocess
+from xml.etree import ElementTree
 
 
 MANAGERS = {
@@ -25,7 +26,40 @@ SYSTEM_UNIT_DIRS = (Path("/etc/systemd/system"), Path("/run/systemd/system"),
                     Path("/usr/local/lib/systemd/system"), Path("/usr/lib/systemd/system"))
 
 
+def system_bus_policy_errors(root=Path("/")):
+    """Check the on-disk XML that the system bus will need on its next start."""
+    problems = []
+    directories = ("usr/share/dbus-1", "etc/dbus-1")
+    if not any((root / subdir / "system.conf").is_file() for subdir in directories):
+        problems.append(f"Missing system.conf in {root / directories[0]} and {root / directories[1]}")
+    for subdir in directories:
+        base = root / subdir
+        candidates = [base / "system.conf", base / "system-local.conf", *sorted((base / "system.d").glob("*.conf"))]
+        for path in candidates:
+            if not os.path.lexists(path):
+                continue
+            try:
+                if not path.is_file():
+                    raise ValueError("expected a regular file")
+                if ElementTree.parse(path).getroot().tag != "busconfig":
+                    raise ValueError("expected <busconfig>")
+            except PermissionError:
+                # The privileged system bus can read administrator-only policies.
+                continue
+            except (OSError, ValueError, LookupError, ElementTree.ParseError) as error:
+                problems.append(f"{path}: {error}")
+    return problems
+
+
+def verify_system_bus_policies():
+    """Report invalid on-disk bus configuration before changing the next boot's login settings."""
+    if problems := system_bus_policy_errors():
+        raise ValueError("Invalid system D-Bus configuration on disk:\n  " + "\n  ".join(problems)
+                         + "\nRepair the named file before rebooting. See docs/installation.md.")
+
+
 def probe(command):
+    """Capture output for inventory queries. An unavailable command leaves its result unknown."""
     try:
         result = subprocess.run(command, capture_output=True, text=True, timeout=15,
                                 env=dict(os.environ, LANG="C.UTF-8", LC_ALL="C.UTF-8"))
@@ -35,6 +69,7 @@ def probe(command):
 
 
 def inspect(alias=None):
+    """Collect installed, active and boot-enabled display managers and flag incomplete discovery."""
     if alias is None:
         aliases = [directory / "display-manager.service" for directory in SYSTEM_UNIT_DIRS]
         alias = next((path for path in aliases if path.exists() or path.is_symlink()), aliases[0])
@@ -81,6 +116,7 @@ def inspect(alias=None):
 
 
 def choose(requested, saved, inventory, *, interactive=False, ask=None, velora_gdm=False):
+    """Resolve an explicit, saved or interactive login-manager choice against the detected inventory."""
     ask = input if ask is None else ask
     found = inventory["managers"]
     if requested is None and saved in CHOICES:
@@ -130,6 +166,7 @@ def choose(requested, saved, inventory, *, interactive=False, ask=None, velora_g
 
 
 def describe(choice, inventory, *, skip_packages=False):
+    """Print the detected managers and the change selected for the next boot."""
     detected = ", ".join(item["label"] + (" (active)" if item["active"] else " (enabled)" if item["enabled"] else " (installed)")
                          for item in inventory["managers"]) or "none found"
     print("  Detected login managers: " + detected)
@@ -146,6 +183,7 @@ def describe(choice, inventory, *, skip_packages=False):
 
 
 def session_entry(directory=Path("/usr/share/wayland-sessions")):
+    """Locate the installed Hyprland Wayland session entry for login-manager selection."""
     for path in sorted(directory.glob("hyprland*.desktop"), key=lambda item: (item.name != "hyprland.desktop", item.name)):
         entry = configparser.ConfigParser(interpolation=None, strict=False)
         try:
@@ -161,6 +199,7 @@ def session_entry(directory=Path("/usr/share/wayland-sessions")):
 
 
 def account_session(run):
+    """Return AccountsService property readers and writers for the current desktop user."""
     account = ["org.freedesktop.Accounts", f"/org/freedesktop/Accounts/User{os.getuid()}",
                "org.freedesktop.Accounts.User"]
     def get(key):
@@ -184,6 +223,7 @@ def prefer_hyprland(entry, run, *, dry=False, remember=None):
 
 
 def configure(choice, run, *, dry=False, skip_packages=False, inventory=None, prepare_gdm=None, remember=None):
+    """Set up the selected manager for the next boot and record the state needed for restoration."""
     if choice == "skip" or skip_packages:
         return
     live = inventory is None
@@ -198,6 +238,7 @@ def configure(choice, run, *, dry=False, skip_packages=False, inventory=None, pr
     if dry:
         print("  Would verify the Hyprland package's /usr/share/wayland-sessions/hyprland*.desktop entry.")
     else:
+        verify_system_bus_policies()
         entry = session_entry()
         print("  Hyprland login session: " + str(entry))
     switching = any(item["name"] == "sddm" and item["configured"] for item in inventory["managers"]) and choice == "gdm"

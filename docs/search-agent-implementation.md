@@ -1,50 +1,50 @@
-# Контекстный поиск и защищённый агент: отчёт
+# Contextual search and agent recovery
 
-Дата: 2026-11-06. Изменения реализованы в существующих Lens, Quickshell и `velora-agentd`.
+This report records the implementation and measurements from November 6, 2026, for Lens, Quickshell and `velora-agentd`.
 
-## Реализация
+## Implementation
 
-- Первый поисковый проход объединяет название, путь, родителей и проиндексированный текст. Добавлен ограниченный словарь исправлений опечаток внутри зашифрованного индекса. `folder` и `config` разбираются как совместимые признаки; номера заданий остаются точными.
-- `shad nlp hw1` и `velora folder hupr config` проверены без модели. Проверены незнакомые проекты, перестановки слов, содержимое документов, частичные совпадения и конкуренты `hw10`. Русский запрос про первую домашку также проверен на английском документе с реальными локальными моделями поиска.
-- Явные пути сохраняют ограничения области поиска. Неточная гипотеза о папке не исключает другие релевантные объекты. В выдаче видны исправления и недостающие признаки.
-- Локальный IntentRouter различает поиск, вопрос, действие и неоднозначный запрос. Ввод не запускает генерацию. Enter активирует выбранный результат, сохраняя его идентичность при обновлении выдачи.
-- Отправка из поиска создаёт отдельный чат. Он сохраняется до исполнения. История, черновики, статусы транзакций, откат и подтверждения общие для обоих интерфейсов.
-- Протокол агента обновлён до 3: устойчивые идентификаторы, долговечная защита от повторного выполнения, запросы состояния и отката. История не восстанавливает права или исполняемые вызовы.
-- Все поддержанные изменения требуют подтверждения и подготовленного журнала. Команды работают в изолированной копии без сети и desktop IPC; применение их diff требует отдельного подтверждения. Старые обходы через shell, изменение Config и IPC пресетов закрыты. Код исполнителя, его запускаемые программы и файлы защитной политики запрещено менять через агентные задачи.
-- Локальный исполнитель откатывает всю задачу при ошибке, отмене и восстановлении после падения. Конфликтующие пользовательские правки сохраняются. Поддержаны ручной откат и явное удаление контрольной точки; бюджет по умолчанию 2 ГиБ доступен в настройках.
-- Новые конфигурации используют локальный ИИ по умолчанию. Облачный контекст требует разрешения; блокировка и смена политики отзывают ожидающие разрешения.
+- The first search pass combined names, paths, parent directories and indexed text. A bounded spelling dictionary lived inside the encrypted index. The parser could use `folder` and `config` together while still matching assignment numbers exactly.
+- Model-free tests covered `shad nlp hw1`, `velora folder hupr config`, unfamiliar projects, reordered terms, document content, partial matches and competing `hw10` results. A separate local-model test used a Russian query about the first homework assignment to find an English document.
+- Explicit paths restricted the search scope. An inferred folder increased a candidate's relevance while keeping other matches eligible. Results exposed spelling corrections and missing terms.
+- The local IntentRouter distinguished searches, questions, actions and ambiguous requests. Typing classified the input without starting generation. Enter activated the selected result by its identity even when the list refreshed.
+- Submitting from search created a separate chat and saved it before execution. Both interfaces shared history, drafts, transaction status, rollback and approvals.
+- Agent protocol version 3 introduced stable identifiers, persistent duplicate detection, status queries and rollback requests. Reopening history did not restore permissions or replay tool calls.
+- Each supported change required approval and a prepared journal. Commands ran on an isolated copy with network and desktop IPC disabled. Applying the resulting diff required separate approval. The implementation closed earlier paths through shell commands, Config writes and preset IPC, and protected the executor, its programs and policy files from agent tasks.
+- The local executor rolled back a whole task on error, cancellation or crash recovery, preserving conflicting user edits. Settings exposed manual rollback, explicit checkpoint deletion and a default storage budget of 2 GiB.
+- New configurations defaulted to local AI. Sending context to a cloud model required permission. Screen locking and policy changes revoked pending approvals.
 
-## Измерения
+## Measurements
 
-Машина: **AMD Ryzen AI 9 HX 370 w/ Radeon 890M**. Release-сборка. Измеряется полный вызов поискового Engine, включая проверку области доступа, без отрисовки QML.
+The release build ran on an **AMD Ryzen AI 9 HX 370 with Radeon 890M**. Timings covered a full search engine call, including scope checks. QML rendering fell outside the timed interval.
 
-| Объектов | Прогретый индекс, p50 | Прогретый индекс, p95 | Новое соединение, первый запрос p95 | Повтор из кэша, p95 | RSS процесса |
-|---:|---:|---:|---:|---:|---:|
-| 10,000 | 0.44 мс | 1.03 мс | 1.83 мс | 0.165 мс | 25.7 МиБ |
-| 100,000 | 0.60 мс | 5.97 мс | 8.41 мс | 0.196 мс | 25.8 МиБ |
+| Objects | Warm index p50 | Warm index p95 | First query on a new connection p95 | Cached repeat p95 | Process RSS |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 10,000 | 0.44 ms | 1.03 ms | 1.83 ms | 0.165 ms | 25.7 MiB |
+| 100,000 | 0.60 ms | 5.97 ms | 8.41 ms | 0.196 ms | 25.8 MiB |
 
-Для прогретого индекса кэш результатов очищался перед каждым замером. «Новое соединение» означает новое соединение с зашифрованной базой и пустые кэши приложения; кэш ОС не очищался. Открытие соединения измерено отдельно в исходном JSON. Измерения не включают первоначальную миграцию старого индекса.
+Warm-index trials cleared the result cache before each measurement. New-connection trials opened the encrypted database with empty application caches and a warm OS cache. The raw JSON reports connection-opening time separately. The trials excluded the first migration of an older index.
 
-На восьми синтетических сценариях Recall@5 и nDCG@10 равны 1,0; ожидаемый объект всегда на первом месте. Это небольшой регрессионный набор, а не оценка всех пользовательских файлов. Первые результаты не требуют запуска модели. В односекундном окне простоя поискового процесса измерено около 0,01% CPU; энергопотребление всего устройства и время работы батареи не измерялись.
+All eight synthetic regression queries ranked the expected object first, giving Recall@5 and nDCG@10 of 1.0 on this set. First results were available before model startup. During a one-second idle sample the search process used about 0.01% CPU. The benchmark collected no device power or battery-life measurements.
 
-Отдельный Node-тест производственного IntentRouter на 10 000 запросах дал p95 около 0,005 мс. Это время классификации, не задержка интерфейса. Время от нажатия клавиши до отрисовки и цель визуального отклика 100 мс аппаратно не измерялись.
+A separate Node test ran the production IntentRouter on 10,000 queries and measured classification p95 at about 0.005 ms. The keystroke-to-frame latency and the 100 ms visual response target were not measured on hardware.
 
-Исходные измерения: [lexical-benchmark.json](../tools/velora-searchd/evaluation/lexical-benchmark.json). Проверки с реальными моделями: [9 нейросетевых сценариев](../tools/velora-searchd/evaluation/neural-validation.json) и [66 функциональных сценариев](../tools/velora-searchd/evaluation/functional-validation.json). Бенчмарк воспроизводится так:
+The recorded outputs include raw lexical timings and both model-based validation sets. [Lexical measurements](../tools/velora-searchd/evaluation/lexical-benchmark.json) · [9 neural scenarios](../tools/velora-searchd/evaluation/neural-validation.json) · [66 functional scenarios](../tools/velora-searchd/evaluation/functional-validation.json)
+
+Run the lexical benchmark from the repository root.
 
 ```sh
 cargo run --release --locked --offline --manifest-path tools/Cargo.toml \
   -p velora-searchd --example lexical_benchmark -- 10000 100000
 ```
 
-## Проверка
+## Validation at the time of the report
 
-Пройдены тесты Rust для поиска и агента, контекстные и сервисные тесты Lens, функциональная матрица с установленными локальными моделями, сценарии журнала и изолированного исполнения, QML lifecycle, хранение чатов и проверки реальных компонентов интерфейса.
+The passing suites included 28 Rust search tests, 12 Rust agent tests, 4 contextual and 5 service-level search tests, 26 isolated agent checks, 15 journal and security checks, 21 QML scenarios, 9 chat storage tests and 3 real-component launch and approval checks. Additional passes covered 9 neural and 66 functional scenarios with installed local models, the IntentRouter, legacy chat, Settings and the sidebar.
 
-Итоговые наборы: 28 Rust-тестов поиска, 12 Rust-тестов агента, 4 контекстных и 5 сервисных тестов поиска, 26 изолированных проверок агента, 15 проверок журнала и безопасности, 21 QML-сценарий, 9 тестов хранения чатов и 3 проверки реальных компонентов запуска/подтверждений. Дополнительно пройдены 9 нейросетевых и 66 функциональных сценариев с локальными моделями, а также тесты IntentRouter, старого чата, настроек и боковой панели.
+The cases covered path substitution, hard links and symbolic links, stale permissions, duplicate delivery, recovery after SIGKILL, conflicts with later user edits, command cancellation, storage limits and an injected ENOSPC during checkpoint preparation. UI tests exercised Enter during result reordering, withdrawal of cloud permission, screen locking and diff display.
 
-Проверены подмена путей, жёсткие и символические ссылки, устаревшие разрешения, повторная доставка, SIGKILL с восстановлением, конфликт с пользовательской правкой, отмена команды, лимит хранилища и искусственно вызванный ENOSPC при подготовке контрольной точки. Проверены реальные Enter/перестроение выдачи, отмена облачного разрешения, блокировка экрана и отображение diff.
-
-Основные команды:
+The following commands exercise the main suites. The isolated graphical fixtures had private D-Bus instances, processes and network namespaces, with a read-only mount of the working filesystem.
 
 ```sh
 cargo test --locked --offline --manifest-path tools/Cargo.toml -p velora-agentd -p velora-searchd --lib
@@ -57,16 +57,14 @@ python3 tests/run_isolated.py -m unittest discover -s tests -p test_agent.py -v
 python3 tests/run_isolated.py -m unittest discover -s tests -p test_agent_pages.py -v
 ```
 
-Изолированные графические тесты используют собственные D-Bus, процессы и сеть; рабочая файловая система подключена только для чтения.
+## Recovery limits and deployment
 
-## Границы и обновление
+At the time of this implementation, rollback covered supported file operations. Agent-triggered application actions, arbitrary clicks, presets and document opening were disabled pending verified recovery adapters. Users could open a search result directly. The executor rejected unsupported ownership, special files and links. It restored directory contents and permissions, with no guarantee on directory timestamps. A conflicting user edit kept its checkpoint for manual resolution.
 
-Откат относится к поддержанным файловым операциям. Действия приложений, произвольные клики, пресеты и открытие документов агентом заблокированы до появления проверенных адаптеров восстановления. Обычное открытие найденного файла пользователем работает. Несовместимые владение, специальные файлы и ссылки отклоняются. Содержимое и права папок восстанавливаются; их временные метки не гарантируются. При конфликте с новой пользовательской правкой требуется ручное решение, а контрольная точка сохраняется.
+Semantic refinement ran asynchronously. Cold model loading and complex queries could take substantially longer than the initial lexical and contextual pass.
 
-Семантическое уточнение асинхронно: холодная загрузка моделей и сложные запросы могут занимать заметно больше времени, чем первый поиск по словам и контексту.
+On November 6, the release binaries `tools/target/release/velora-agentd` and `tools/target/release/velora-searchd` were installed in `~/.local/bin` on the test machine. The shell loaded the checkout through a symlink. The previous binaries were saved in `cache/runtime-update/20261106-135257`. A startup check with the real state directory confirmed protocol 3 and a mode-0700 journal without starting a model. A shared mode-0755 Velora state directory retained its permissions, and an unsafe parent directory was rejected. All 17 journal checks and 15 installation checks passed.
 
-Собраны release-бинарники `tools/target/release/velora-agentd` и `tools/target/release/velora-searchd`. 2026-11-06 оба установлены в `~/.local/bin`; оболочка использует текущие файлы репозитория через ссылку. Предыдущие бинарники сохранены в `cache/runtime-update/20261106-135257`. Проверен запуск установленного агента с реальным каталогом состояния: протокол 3, журнал с правами `0700`, без запуска модели. Общий каталог состояния Velora с правами `0755` поддерживается без изменения его прав; небезопасный родитель отклоняется. Все 17 проверок журнала и 15 проверок установки прошли.
+The installer explicitly built all native packages it installed, independently of Cargo's `default-members`. The shell and executables required a coordinated update because the new shell rejected the old agent protocol. First opening an older index migrated its dictionary transactionally, preserving embeddings and selected sources.
 
-Установщик явно собирает все устанавливаемые native-пакеты, независимо от `default-members` Cargo. Обновлять оболочку и бинарники необходимо вместе; старый агент отклоняется из-за версии протокола. При первом открытии старого индекса выполняется транзакционная миграция словаря; эмбеддинги и выбранные источники сохраняются.
-
-Исправлена самопроизвольная прокрутка классического поиска: при перестановке результатов ListView следовал за сохранённым выбором и в регрессионном сценарии смещался на 743 пикселя. Фоновые обновления теперь сохраняют положение просмотра и не сокращают уже раскрытую выдачу. Enter не активирует ушедшую за пределы видимой области строку; стрелки продолжают выбор с видимой области. Все четыре проверки реальных QML-компонентов прошли, включая обновление списка после прокрутки глубже первых 15 строк.
+The classic search ListView had followed its selected item during result reordering, scrolling 743 pixels in the regression case. The fix preserved the viewport and expanded results during background refreshes. Enter only activated a visible selection, and arrow-key navigation resumed inside the viewport. All four real QML component checks passed, including a list refresh after scrolling beyond the first 15 rows.

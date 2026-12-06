@@ -27,14 +27,14 @@ the normal Hyprland shortcut definitions so the tour's shortcut list is populate
 2. Find the capture output with `hyprctl monitors`. Record real interactions:
 
    ```bash
-   python3 docs/readme/record.py --monitor VELORA --seconds 14 \
+   python3 tools/record-demo.py --monitor VELORA --seconds 14 \
        --output artifacts/readme/bar.gif
    ```
 
    Use your actual output name instead of `VELORA`. The MP4 is retained beside the GIF. To encode a recording again:
 
    ```bash
-   python3 docs/readme/record.py --input artifacts/readme/bar.mp4 \
+   python3 tools/record-demo.py --input artifacts/readme/bar.mp4 \
        --output artifacts/readme/bar.gif --width 960 --fps 20
    ```
 

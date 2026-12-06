@@ -1,7 +1,8 @@
-//! Port of scripts/colors/scheme_for_image.py: picks a palette type from how colorful a picture is.
+//! Choose a Material palette scheme for a wallpaper. The `scheme-for-image`
+//! command can also print the colorfulness score used to make the decision.
 
+use super::picture;
 use crate::args::Args;
-use crate::picture;
 use anyhow::Result;
 use image::RgbImage;
 use std::path::Path;
@@ -13,7 +14,8 @@ pub fn run(argv: Vec<String>) -> Result<()> {
         println!("scheme-tonal-spot");
         std::process::exit(1);
     };
-    let picture = match picture::load_rgb(Path::new(path)).and_then(|p| picture::shrink_to(&p, 128)) {
+    let picture = match picture::load_rgb(Path::new(path)).and_then(|p| picture::shrink_to(&p, 128))
+    {
         Ok(picture) => picture,
         Err(_) => {
             println!("scheme-tonal-spot");
@@ -29,10 +31,13 @@ pub fn run(argv: Vec<String>) -> Result<()> {
     Ok(())
 }
 
-/// scheme-content respects the image's colors very well, but it might look too saturated,
-/// so only pictures that aren't very colorful get the neutral scheme.
+/// Keep low-color wallpapers neutral and use a tonal spot palette for vivid images.
 pub fn pick(colorfulness: f64) -> &'static str {
-    if colorfulness < 40.0 { "scheme-neutral" } else { "scheme-tonal-spot" }
+    if colorfulness < 40.0 {
+        "scheme-neutral"
+    } else {
+        "scheme-tonal-spot"
+    }
 }
 
 /// Hasler and Süsstrunk's colorfulness metric.
@@ -51,7 +56,8 @@ pub fn colorfulness(picture: &RgbImage) -> f64 {
     let (mean_rg, mean_yb) = (sum_rg / count, sum_yb / count);
     let std_rg = (sq_rg / count - mean_rg * mean_rg).max(0.0).sqrt();
     let std_yb = (sq_yb / count - mean_yb * mean_yb).max(0.0).sqrt();
-    (std_rg * std_rg + std_yb * std_yb).sqrt() + 0.3 * (mean_rg * mean_rg + mean_yb * mean_yb).sqrt()
+    (std_rg * std_rg + std_yb * std_yb).sqrt()
+        + 0.3 * (mean_rg * mean_rg + mean_yb * mean_yb).sqrt()
 }
 
 #[cfg(test)]
@@ -67,7 +73,13 @@ mod tests {
 
     #[test]
     fn vivid_picture_gets_tonal_spot() {
-        let picture = RgbImage::from_fn(10, 10, |x, _| if x % 2 == 0 { image::Rgb([255, 0, 0]) } else { image::Rgb([0, 0, 255]) });
+        let picture = RgbImage::from_fn(10, 10, |x, _| {
+            if x % 2 == 0 {
+                image::Rgb([255, 0, 0])
+            } else {
+                image::Rgb([0, 0, 255])
+            }
+        });
         assert!(colorfulness(&picture) > 40.0);
         assert_eq!(pick(colorfulness(&picture)), "scheme-tonal-spot");
     }

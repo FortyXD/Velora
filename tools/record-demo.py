@@ -13,6 +13,7 @@ import time
 
 
 def encode(source, destination, width, fps):
+    """Read the clip duration and generate a scaled GIF using ffmpeg's palette filters."""
     metadata = json.loads(subprocess.check_output([
         "ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", str(source)
     ]))
@@ -38,6 +39,7 @@ def encode(source, destination, width, fps):
 
 
 def main():
+    """Record a monitor or reuse an input clip, then encode the chosen source into the requested GIF."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True, help="Destination GIF")
     source = parser.add_mutually_exclusive_group(required=True)
