@@ -1,40 +1,33 @@
 # Velora 0.2.3
 
-That screenshot you downloaded five minutes ago? Give it a home on the new file shelf. In 0.2.3 each monitor can have its own set of desktop widgets, and Velora can finish installing packages even if you close the terminal.
+That screenshot you downloaded five minutes ago? Drop it on the new file shelf so you can find it after lunch. In 0.2.3 each monitor can have its own set of desktop widgets. And if you close the terminal while pacman is installing packages, it can finish the transaction.
 
-<img src="https://raw.githubusercontent.com/FortyXD/Velora/v0.2.3/.github/assets/0.2.3-desktop-stickers.webp" width="380" alt="A scalloped clock with an autumn leaf and a file shelf full of papers, each drawn as a Velora sticker.">
+## A desktop for each screen
 
-## 🕰️ Make room on your desktop
+Open **Settings → Widgets** and pick a screen. Keep the clock and weather on your laptop, and pin files or folders from Dolphin to a shelf on your second monitor. Turn on **Same widgets on all screens** if you prefer a shared layout.
 
-Open **Settings → Widgets** and pick a screen. Keep the time and weather on your laptop, and drop files or folders onto a shelf on the big screen. You can also share one layout across both. The classic analog clock sits directly on the wallpaper again, right up to its scalloped edge. Prefer digits? Their color adapts to the wallpaper.
+The classic analog clock sits directly on the wallpaper again, right up to its scalloped edge. Prefer digits? Their color adapts to the wallpaper.
 
-Hover over a workspace on the panel to peek at its windows. You can move into the preview and pick a window, or have the preview close as soon as the pointer leaves the panel. You can also tune window layouts and touchpad gestures, or open the performance overlay to see which process is busy. [Workspace preview settings](https://github.com/FortyXD/Velora/blob/v0.2.3/docs/workspace-previews.md)
+## Pick a window from its preview
 
-## 📦 Closed the terminal mid-update?
+Hover over a workspace on the panel to see its windows. Choose **Interactive** to move into the preview and select a window. With **Panel only**, the preview closes as soon as the pointer leaves the panel. You can also adjust window layouts and touchpad gestures, or open the performance overlay to see which process is busy. [Workspace preview settings](https://github.com/FortyXD/Velora/blob/v0.2.3/docs/workspace-previews.md)
 
-If pacman is already installing packages, that transaction now continues when you close the terminal or log out. Open **Settings → General → Software Update** to check progress. Velora’s session menu also respects the shutdown inhibitor while pacman is working.
+Windows app support is optional. Open an `.exe` in Dolphin to start setup, then manage your Proton runners and app entries in Settings.
 
-Windows apps are optional. Open an `.exe` in Dolphin to start setup, then manage your Proton runners and app entries from Settings.
+## Closed the terminal mid-update?
 
-## 🛠️ From the community
+An active pacman transaction now continues when you close the terminal or log out. Reopen **Settings → General → Software Update** to check progress. The session menu also respects the shutdown inhibitor while pacman is working.
 
-- **Settings opens the page you asked for and loads other pages as needed.** Prewarming is off by default. If you like keeping Settings ready between visits, turn on **Prewarm settings**. Thanks, @LumbaBalumba. [#33](https://github.com/FortyXD/Velora/pull/33)
-- **Your Wi-Fi remembers you.** Saved networks reuse their existing profiles when reconnecting. **Alt+Shift** switches keyboard layouts reliably again. Thanks, @impala-tape. [#31](https://github.com/FortyXD/Velora/pull/31) · [#36](https://github.com/FortyXD/Velora/pull/36)
-- **Big wallpapers use less memory while decoding.** Lock-screen text and session icons also render more consistently. [#35](https://github.com/FortyXD/Velora/pull/35) · [#34](https://github.com/FortyXD/Velora/pull/34)
-- **Ctrl+C interrupts the running command again.** Kitty and tmux also agree on how to copy a selection to the clipboard. [#37](https://github.com/FortyXD/Velora/pull/37)
+Before publishing, we installed the downloadable package on a fresh Arch Linux VM and upgraded a second VM from 0.2.2. Both booted into Hyprland. The upgrade kept the user's preset and custom time format.
 
-<details>
-<summary>🇷🇺 Коротко по-русски</summary>
+## From the community
 
-В **Настройки → Виджеты** можно собрать отдельный рабочий стол для каждого монитора. Оставьте часы и погоду на ноутбуке, а на большом экране заведите полку для файлов. Перетащите на неё скриншот или папку, чтобы закрепить. У классических часов снова видны обои вокруг циферблата.
+- **Settings opens the page you asked for** and loads other pages as needed. Prewarming is off by default. Turn on **Prewarm settings** if you want to keep Settings in memory between visits. Thanks, @LumbaBalumba. [#33](https://github.com/FortyXD/Velora/pull/33)
+- **Saved Wi-Fi networks reuse their existing profiles** when reconnecting. **Alt+Shift** switches layouts reliably again after fast typing. Thanks to @impala-tape for these and the following fixes. [#31](https://github.com/FortyXD/Velora/pull/31) and [#36](https://github.com/FortyXD/Velora/pull/36)
+- **Large wallpapers use less memory while decoding.** Lock-screen text and session icons also render more consistently. [#35](https://github.com/FortyXD/Velora/pull/35) and [#34](https://github.com/FortyXD/Velora/pull/34)
+- **Ctrl+C interrupts the running command again.** Kitty and tmux also agree on how to copy a selection to the system clipboard. [#37](https://github.com/FortyXD/Velora/pull/37)
 
-Если закрыть терминал или выйти из сеанса посреди установки пакетов, pacman сможет закончить текущую транзакцию. Ход обновления можно посмотреть в настройках. Сами настройки теперь загружают страницы по мере открытия. Прогрев по умолчанию выключен.
-
-Из других изменений — интерактивные миниатюры окон, подключаемая поддержка Windows-приложений через Proton, исправления повторного подключения к Wi-Fi, переключения раскладки и буфера обмена в терминале.
-
-</details>
-
-## ⬆️ Get 0.2.3
+## Get 0.2.3
 
 **Already running Velora?** Open **Settings → General → Software Update**, or review and apply the update in a terminal. Once it finishes, log out and back in. [Upgrade guide](https://github.com/FortyXD/Velora/blob/v0.2.3/docs/updates.md)
 
@@ -42,9 +35,11 @@ Windows apps are optional. Open an `.exe` in Dolphin to start setup, then manage
 velora update --interactive --channel release
 ```
 
-**Installing on Arch Linux x86_64?** Download the package and `SHA256SUMS` below into the same directory. Run these commands there, with `velora install` under your regular account. [Installation guide](https://github.com/FortyXD/Velora/blob/v0.2.3/docs/installation.md)
+**Installing on Arch Linux x86_64?** Download the package and `SHA256SUMS` from this release into the same directory. Run these commands there from your regular account. [Installation guide](https://github.com/FortyXD/Velora/blob/v0.2.3/docs/installation.md)
 
 ```sh
-sha256sum --check SHA256SUMS && sudo pacman -Syu && sudo pacman -U ./velora-0.2.3.*-x86_64.pkg.tar.zst
-velora install
+sha256sum --check SHA256SUMS &&
+  sudo pacman -Syu &&
+  sudo pacman -U ./velora-0.2.3.*-x86_64.pkg.tar.zst &&
+  velora install
 ```
