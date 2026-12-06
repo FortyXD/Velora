@@ -946,7 +946,7 @@ ShellRoot {
         self.assertNotIn('CHECK_FAIL', output)
         self.assert_clean(output)
 
-    def test_wifi_deep_link_stays_on_wifi_after_bluetooth_preloads(self):
+    def test_wifi_deep_link_stays_on_wifi_while_search_indexes_bluetooth(self):
         # Use the full host: a stand-alone loader cannot catch navigation or scanning
         # accidentally triggered by a page while it is being warmed in the background.
         probe = r'''
@@ -958,16 +958,28 @@ ShellRoot {
         running: true
         onTriggered: {
             const devicePage = root.pageItemAt(root.pageIndex("bluetooth-device"));
-            if (!devicePage || !ConnectivityBackend.ready) return;
-            if (++settled < 3) return;
+            if (!ConnectivityBackend.ready || !root.currentPageItem) return;
             if (stage === 0) {
+                if (root.currentPageData.key !== "wifi" || devicePage) {
+                    console.log("DRIVER_FAIL unexpected initial navigation or eager device page");
+                    Qt.quit();
+                    return;
+                }
+                stage = 1;
+                sidebar.searchText = "Bluetooth";
+                return;
+            }
+            if (!devicePage) return;
+            if (++settled < 3) return;
+            if (stage === 1) {
                 const stayed = root.currentPageData.key === "wifi" && !devicePage.pageShown;
                 if (!stayed) {
                     console.log("DRIVER_FAIL unexpected page: " + root.currentPageData.key);
                     Qt.quit();
                     return;
                 }
-                stage = 1;
+                stage = 2;
+                sidebar.searchText = "";
                 settled = 0;
                 root.openPage("bluetooth-device");
                 return;
