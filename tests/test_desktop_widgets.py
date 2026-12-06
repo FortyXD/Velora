@@ -658,6 +658,49 @@ ShellRoot {
         self.assertNotIn('CHECK_FAIL', output)
         self.pages.assert_clean(output)
 
+    def test_classic_clocks_expose_the_wallpaper_around_their_face(self):
+        output = self.pages.run_driver(r'''
+import QtQuick
+import QtTest
+import Quickshell
+import qs.services
+import qs.modules.common
+import qs.modules.ii.background.widgets.clock
+ShellRoot {
+    TestCase { id: input; when: false }
+    FloatingWindow {
+        visible: true; implicitWidth: 350; implicitHeight: 350
+        Rectangle {
+            id: wallpaper; anchors.fill: parent; color: "#52bd97"
+            ClockWidget {
+                id: clock; x: 0; y: 0; fadeOnLoad: false; preview: true
+                property int variant: 0
+                configEntry: DesktopWidgets.optionsFor({type: "clock", uid: "legacy-clock", x: 0, y: 0,
+                    placementStrategy: "free", options: variant === 0 ? {} : variant === 1 ? {style: "digital"}
+                        : {style: "digital", appearance: {preset: "dock"}}})
+            }
+        }
+    }
+    Timer {
+        interval: 450; running: true; repeat: true
+        onTriggered: {
+            if (!Config.ready || !clock.visible) return;
+            const image = input.grabImage(wallpaper);
+            const wallpaperShows = Qt.colorEqual(image.pixel(12, 35), wallpaper.color);
+            if (wallpaperShows !== (clock.variant !== 2)
+                    || (clock.variant === 0 && Qt.colorEqual(image.pixel(clock.width/2, clock.height/2), wallpaper.color))
+                    || (clock.variant === 1 && !clock.needsColText)) {
+                console.log("CHECK_FAIL background for clock variant", clock.variant); Qt.quit(); return;
+            }
+            if (clock.variant < 2) clock.variant++;
+            else { console.log("DRIVER_PASS"); Qt.quit(); }
+        }
+    }
+}
+''')
+        self.assertIn('DRIVER_PASS', output, output[-5000:])
+        self.pages.assert_clean(output)
+
     def test_numeric_dial_has_a_painted_face_and_separate_readout(self):
         output = self.pages.run_driver(r'''
 import QtQuick

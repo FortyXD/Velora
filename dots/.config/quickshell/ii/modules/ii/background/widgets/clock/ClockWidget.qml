@@ -18,6 +18,7 @@ AbstractBackgroundWidget {
     readonly property bool shouldShow: !root.configEntry.showOnlyWhenLocked
     property bool wallpaperSafetyTriggered: false
     property string screenName: ""
+    needsColText: root.transparentCard || (!root.illustrated && root.clockStyle === "digital")
     visibleWhenLocked: false
 
     function publishPosition() {
@@ -44,7 +45,7 @@ AbstractBackgroundWidget {
 
     Rectangle {
         anchors.fill: parent
-        visible: root.shouldShow
+        visible: root.shouldShow && root.illustrated
         color: root.illustrationBackground
         radius: root.illustrationRadius
         border.width: root.outlined ? 1 : 0
@@ -111,7 +112,7 @@ AbstractBackgroundWidget {
                 DigitalClock {
                     options: root.configEntry
                     fontScale: root.instanceScale
-                    colText: root.illustrationInk
+                    colText: root.illustrated ? root.illustrationInk : root.colText
                     textHorizontalAlignment: root.textHorizontalAlignment
                 }
             }

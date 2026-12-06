@@ -5,6 +5,7 @@ Arrange desktop widgets on individual monitors, open files from a desktop shelf,
 ## Desktop and applications
 
 - Configure clocks, weather, system readings, media, notes, timers, calendar, tasks, favorites, audio spectrum, folders and file shelves from **Settings → Widgets**.
+- Classic desktop clocks sit directly on the wallpaper. The analog face keeps its shape and digital text adapts to the wallpaper.
 - Configure window layouts, touchpad gestures and live previews. Enable the performance overlay to inspect resource usage and processes.
 - Windows application support is optional. Its settings manage Proton runners and application entries. Dolphin can offer setup when opening a Windows executable.
 
