@@ -29,7 +29,7 @@ Singleton {
     }
 
     Timer {
-        interval: 2000
+        interval: 2000 * PowerSaving.pollingFactor
         running: root.users > 0
         repeat: true
         triggeredOnStart: true
@@ -58,6 +58,6 @@ Singleton {
 
     FileView {
         id: netDev
-        path: "/proc/net/dev"
+        path: root.users > 0 ? "/proc/net/dev" : ""
     }
 }

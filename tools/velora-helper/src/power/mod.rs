@@ -3,6 +3,7 @@ mod applications;
 mod chart;
 mod storage;
 
+pub(crate) use applications::{package_energy, package_watts, PackageEnergy};
 use crate::args::Args;
 use anyhow::{bail, ensure, Result};
 use serde_json::{json, Value};
@@ -190,6 +191,9 @@ fn now() -> f64 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs_f64()
+}
+pub(crate) fn battery_watts(root: &Path) -> Option<f64> {
+    sample(root, now()).ok()?.0.metrics[0]
 }
 fn boot() -> f64 {
     let mut ts = libc::timespec {

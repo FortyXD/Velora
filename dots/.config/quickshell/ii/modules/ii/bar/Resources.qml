@@ -5,6 +5,7 @@ import QtQuick.Layouts
 
 MouseArea {
     id: root
+    property UsageSubscription resourceSubscription: UsageSubscription { service: ResourceUsage; active: root.visible }
     property bool borderless: Config.options.bar.borderless
     property bool alwaysShowAllResources: false
     implicitWidth: rowLayout.implicitWidth + rowLayout.anchors.leftMargin + rowLayout.anchors.rightMargin

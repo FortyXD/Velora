@@ -13,6 +13,7 @@ import qs.modules.ii.overlay
 
 StyledOverlayWidget {
     id: root
+    property UsageSubscription resourceSubscription: UsageSubscription { service: ResourceUsage; active: root.visible }
     minimumWidth: 300
     minimumHeight: 200
     property list<var> resources: [

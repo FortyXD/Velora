@@ -6,6 +6,7 @@ import qs.modules.ii.bar as Bar
 
 MouseArea {
     id: root
+    property UsageSubscription resourceSubscription: UsageSubscription { service: ResourceUsage; active: root.visible }
     property bool alwaysShowAllResources: false
     implicitHeight: columnLayout.implicitHeight
     implicitWidth: columnLayout.implicitWidth

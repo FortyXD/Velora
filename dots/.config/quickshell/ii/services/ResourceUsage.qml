@@ -11,6 +11,7 @@ import Quickshell.Io
  */
 Singleton {
     id: root
+    property int users: 0
 	property real memoryTotal: 1
 	property real memoryFree: 0
 	property real memoryUsed: memoryTotal - memoryFree
@@ -60,8 +61,10 @@ Singleton {
     }
 
 	Timer {
-		interval: 1
-        running: true 
+		interval: Math.max(1000, Config.options.resources.updateInterval) * PowerSaving.pollingFactor
+        running: root.users > 0
+        triggeredOnStart: true
+        onRunningChanged: if (!running) root.previousCpuStats = null
         repeat: true
 		onTriggered: {
             // Reload files
@@ -93,12 +96,11 @@ Singleton {
             }
 
             root.updateHistories()
-            interval = (Config.options?.resources?.updateInterval ?? 3000) * PowerSaving.pollingFactor
         }
 	}
 
-	FileView { id: fileMeminfo; path: "/proc/meminfo" }
-    FileView { id: fileStat; path: "/proc/stat" }
+	FileView { id: fileMeminfo; path: root.users > 0 ? "/proc/meminfo" : "" }
+    FileView { id: fileStat; path: root.users > 0 ? "/proc/stat" : "" }
 
     Process {
         id: findCpuMaxFreqProc
@@ -107,7 +109,9 @@ Singleton {
             LC_ALL: "C"
         })
         command: ["bash", "-c", "lscpu | grep 'CPU max MHz' | awk '{print $4}'"]
-        running: true
+        property bool checked: false
+        running: root.users > 0 && !checked
+        onExited: if (root.users > 0) checked = true
         stdout: StdioCollector {
             id: outputCollector
             onStreamFinished: {

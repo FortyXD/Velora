@@ -8,12 +8,14 @@ use std::{
     time::Instant,
 };
 
+pub(crate) type PackageEnergy = BTreeMap<String, (u64, u64)>;
+
 pub(super) struct Snapshot {
     at: Instant,
     total: Option<u64>,
     // PID plus start time distinguishes a reused PID from its predecessor.
     tasks: HashMap<(u32, u64), (String, u64)>,
-    packages: BTreeMap<String, (u64, u64)>,
+    packages: PackageEnergy,
 }
 
 impl Snapshot {
@@ -39,59 +41,59 @@ impl Snapshot {
                 Some(((pid, start), (name.to_owned(), cpu_ticks(&stat)?)))
             })
             .collect();
-        let mut packages = BTreeMap::new();
-        for domain in fs::read_dir("/sys/class/powercap")
-            .into_iter()
-            .flatten()
-            .flatten()
-        {
-            let dir = domain.path();
-            let num = |key: &str| {
-                fs::read_to_string(dir.join(key))
-                    .ok()?
-                    .trim()
-                    .parse::<u64>()
-                    .ok()
-            };
-            let Ok(name) = fs::read_to_string(dir.join("name")) else {
-                continue;
-            };
-            // A package can also be published through a second (MMIO) interface.
-            // Key by hardware package and skip subdomains such as cores and DRAM.
-            if name.trim().starts_with("package-") {
-                if let (Some(value), Some(max)) = (num("energy_uj"), num("max_energy_range_uj")) {
-                    packages
-                        .entry(name.trim().to_string())
-                        .or_insert((value, max));
-                }
-            }
-        }
         Self {
             at: Instant::now(),
             total,
             tasks,
-            packages,
+            packages: package_energy(Path::new("/sys/class/powercap")),
         }
     }
+}
 
-    fn package_watts(&self, old: &Self, seconds: f64) -> Option<f64> {
-        if self.packages.is_empty() || self.packages.keys().ne(old.packages.keys()) {
+pub(crate) fn package_energy(root: &Path) -> PackageEnergy {
+    let mut packages = BTreeMap::new();
+    for domain in fs::read_dir(root).into_iter().flatten().flatten() {
+        let dir = domain.path();
+        let num = |key: &str| {
+            fs::read_to_string(dir.join(key))
+                .ok()?
+                .trim()
+                .parse::<u64>()
+                .ok()
+        };
+        let Ok(name) = fs::read_to_string(dir.join("name")) else {
+            continue;
+        };
+        // A package can also be published through a second (MMIO) interface.
+        // Key by hardware package and skip subdomains such as cores and DRAM.
+        if name.trim().starts_with("package-") {
+            if let (Some(value), Some(max)) = (num("energy_uj"), num("max_energy_range_uj")) {
+                packages
+                    .entry(name.trim().to_string())
+                    .or_insert((value, max));
+            }
+        }
+    }
+    packages
+}
+
+pub(crate) fn package_watts(old: &PackageEnergy, new: &PackageEnergy, seconds: f64) -> Option<f64> {
+    if seconds <= 0.0 || new.is_empty() || new.keys().ne(old.keys()) {
+        return None;
+    }
+    let mut energy = 0.0;
+    for (name, &(value, max)) in new {
+        let (previous, old_max) = old[name];
+        if old_max != max || max == 0 || value > max || previous > max {
             return None;
         }
-        let mut energy = 0.0;
-        for (name, &(value, max)) in &self.packages {
-            let (previous, old_max) = old.packages[name];
-            if old_max != max || max == 0 || value > max || previous > max {
-                return None;
-            }
-            energy += if value >= previous {
-                value - previous
-            } else {
-                max - previous + value
-            } as f64;
-        }
-        Some(energy / 1e6 / seconds)
+        energy += if value >= previous {
+            value - previous
+        } else {
+            max - previous + value
+        } as f64;
     }
+    Some(energy / 1e6 / seconds)
 }
 
 pub(super) fn estimate(old: Option<&Snapshot>, new: &Snapshot, battery: &Value, now: f64) -> Value {
@@ -117,7 +119,7 @@ pub(super) fn estimate(old: Option<&Snapshot>, new: &Snapshot, battery: &Value, 
             .filter(|watts| *watts >= 0.0)
     };
     let measured = battery_watts();
-    let (source, watts) = if let Some(w) = new.package_watts(old, seconds) {
+    let (source, watts) = if let Some(w) = package_watts(&old.packages, &new.packages, seconds) {
         ("package", Some(measured.map_or(w, |total| w.min(total))))
     } else if let Some(w) = measured {
         ("battery", Some(w))
