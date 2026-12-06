@@ -21,7 +21,8 @@ class OllamaLifecycle(unittest.TestCase):
         self.fixture.fake("ollama", """
 import socket, subprocess
 listener = socket.socket()
-listener.bind(('127.0.0.1', 11435))
+listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+listener.bind(('127.0.0.1', int(os.environ.get('TEST_OLLAMA_PORT', '11435'))))
 listener.listen()
 subprocess.Popen([sys.executable, '-c', '''import fcntl, os, time
 with open(os.path.join(os.environ["TEST_ROOT"], "runner.lock"), "w") as fd:
@@ -51,7 +52,10 @@ while True:
 
     def test_helper_termination_releases_detached_runner(self):
         binary = Path(os.environ.get("VELORA_TEST_HELPER", test_agent.ROOT/"tools/target/debug/velora-helper"))
-        with subprocess.Popen([binary, "local-ollama", "cpu"], env=self.fixture.env) as helper:
+        # The helper test observes process lifetime only. Let the kernel select a
+        # port independently of the preceding agent's connections in TIME_WAIT.
+        environment = dict(self.fixture.env, TEST_OLLAMA_PORT="0")
+        with subprocess.Popen([binary, "local-ollama", "cpu"], env=environment) as helper:
             try:
                 self.wait_for_lock(True)
             finally:
