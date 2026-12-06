@@ -47,7 +47,7 @@ class LoginManagerTests(IsolatedTest):
             with self.assertRaisesRegex(ValueError, "gdm.conf"):
                 manager.configure("gdm", run, inventory=inventory(target="multi-user.target"))
             self.assertEqual([call.args[0] for call in run.call_args_list], [["sudo", "pacman", "-Syu", "--needed", "--", "gdm"]])
-            with self.assertRaisesRegex(ValueError, "gdm.conf"):
+            with patch.object(velora.shutil, "which", return_value="/usr/bin/test-tool"), self.assertRaisesRegex(ValueError, "gdm.conf"):
                 velora.preflight(velora.parser().parse_args(["install", "--yes"]), {})
 
     def test_automatic_themed_login_choices(self):

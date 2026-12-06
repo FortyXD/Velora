@@ -117,7 +117,9 @@ class SourceBuildTests(IsolatedTest):
         database.mkdir()
         lock = database / "db.lck"
         lock.touch()
-        with patch.object(velora, "run", return_value=str(database)) as run:
+        with (patch.object(velora.shutil, "which", return_value="/usr/bin/test-tool"),
+              patch.object(velora.login_manager, "verify_system_bus_policies"),
+              patch.object(velora, "run", return_value=str(database)) as run):
             with self.assertRaisesRegex(ValueError, "pacman database is locked"):
                 velora.preflight(velora.parser().parse_args(["install", "--yes"]), {})
             with self.assertRaisesRegex(ValueError, "pacman database is locked"):
