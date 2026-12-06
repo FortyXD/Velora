@@ -7,8 +7,8 @@ arch=('x86_64' 'aarch64') # tools/ is native code
 url='https://github.com/FortyXD/Velora'
 license=('GPL-3.0-only')
 # makepkg records the libcrypto ABI required by the compiled search daemon.
-depends=('bash' 'coreutils' 'git' 'python>=3.11' 'pacman' 'sudo' 'openssl' 'libcrypto.so' 'glib2' 'libgomp' 'qt6-base' 'kio' 'jsoncpp' 'libxcb' 'cairo')
-makedepends=('hyprland' 'jsoncpp' 'lua' 'wayland' 'libei' 'pkgconf' 'cargo' 'openssl' 'cmake' 'extra-cmake-modules' 'qt6-base' 'kio')
+depends=('bash' 'coreutils' 'git' 'python>=3.11' 'pacman' 'sudo' 'openssl' 'libcrypto.so' 'glib2' 'libgomp' 'qt6-base' 'qt6-declarative' 'kio' 'jsoncpp' 'libxcb' 'cairo')
+makedepends=('hyprland' 'jsoncpp' 'lua' 'wayland' 'libei' 'pkgconf' 'cargo' 'openssl' 'cmake' 'extra-cmake-modules' 'qt6-base' 'qt6-declarative' 'kio')
 # Cargo controls Rust LTO. GCC LTO objects from bundled SQLCipher cannot be
 # consumed by Rust's LLVM linker; keep native C objects in their regular format.
 options=('!debug' '!lto')
@@ -22,7 +22,13 @@ build() {
     cargo build --release --locked --manifest-path velora-translate/Cargo.toml
     cmake -S "$srcdir/velora/tools/velora-file-dialog" -B "$srcdir/dialog-build" -DBUILD_TESTING=OFF -DCMAKE_BUILD_TYPE=Release
     cmake --build "$srcdir/dialog-build" --parallel 2
-    if pkg-config --exact-version=0.57.0 hyprland; then
+    cmake -S "$srcdir/velora/tools/velora-widget-cursor" -B "$srcdir/widget-cursor-build" -DCMAKE_BUILD_TYPE=Release
+    cmake --build "$srcdir/widget-cursor-build" --parallel 2
+    if pkg-config --atleast-version=0.57.0 hyprland; then
+        cmake -S "$srcdir/velora/tools/velora-debug-hud" -B "$srcdir/debug-hud-build" -DCMAKE_BUILD_TYPE=Release
+        cmake --build "$srcdir/debug-hud-build" --parallel 2
+    fi
+    if pkg-config --exists 'hyprland >= 0.57.0' 'hyprland < 0.58.0'; then
         cmake -S "$srcdir/velora/tools/velora-windows" -B "$srcdir/windows-build" -DCMAKE_BUILD_TYPE=Release
         cmake --build "$srcdir/windows-build" --parallel 2
     fi
@@ -38,8 +44,16 @@ package() {
     install -d "$pkgdir/usr/share/velora" "$pkgdir/usr/bin"
     cp -a --no-preserve=ownership "$srcdir/velora/." "$pkgdir/usr/share/velora/"
     install -Dm755 "$srcdir/dialog-build/libvelora-file-dialog.so" "$pkgdir/usr/share/velora/lib/qt6/plugins/generic/libvelora-file-dialog.so"
+    local cursor_module="$pkgdir/usr/share/velora/lib/qt6/qml/Velora/WidgetCursor"
+    install -Dm755 "$srcdir/widget-cursor-build/libvelorawidgetcursor.so" "$cursor_module/libvelorawidgetcursor.so"
+    install -m644 "$srcdir/velora/tools/velora-widget-cursor/"{qmldir,Instance.qml} "$cursor_module/"
+    if [[ -f "$srcdir/debug-hud-build/libvelora-debug-hud.so" ]]; then
+        install -Dm755 "$srcdir/debug-hud-build/libvelora-debug-hud.so" "$pkgdir/usr/share/velora/lib/hypr/libvelora-debug-hud.so"
+    fi
     if [[ -f "$srcdir/windows-build/libvelora-windows.so" ]]; then
-        install -Dm755 "$srcdir/windows-build/libvelora-windows.so" "$pkgdir/usr/share/velora/lib/hypr/libvelora-windows.so"
+        local abi
+        abi=$(Hyprland --version-json | python -c 'import json, sys; print(json.load(sys.stdin)["abiHash"])') || return 1
+        install -Dm755 "$srcdir/windows-build/libvelora-windows.so" "$pkgdir/usr/share/velora/lib/hypr/$abi/libvelora-windows.so"
     fi
     chmod 755 "$pkgdir/usr/share/velora/velora"
     ln -s /usr/share/velora/velora "$pkgdir/usr/bin/velora"

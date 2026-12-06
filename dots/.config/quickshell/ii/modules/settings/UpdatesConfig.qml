@@ -20,6 +20,8 @@ ContentPage {
     property bool showUpdateDetails: false
     readonly property bool installing: installation.status === "starting" || installation.status === "running"
     readonly property bool needsFinish: updateStatus.installation_pending === true && updateStatus.behind === 0
+    readonly property bool localChangesBlockUpdate: updateStatus.local_changes_block_update
+        ?? (updateStatus.dirty === true && !(needsFinish && updateStatus.current && updateStatus.current === updateStatus.target))
     readonly property string veloraCommand: Quickshell.shellPath("scripts/maintenance/velora.sh")
     readonly property bool busy: installing || startInstallation.running || checkVeloraUpdates.running || saveUpdateSettings.running || loadUpdateSettings.running
 
@@ -30,9 +32,42 @@ ContentPage {
     }
 
     function installMessage() {
-        if (installation.phase === "authorizing") return Translation.tr("Waiting for administrator authorization…");
-        if (installation.phase === "installing") return Translation.tr("Installing the update and its dependencies…");
-        return Translation.tr("Preparing the update…");
+        switch (installation.phase) {
+        case "checking": return Translation.tr("Checking for updates…");
+        case "fetching": return Translation.tr("Downloading Velora…");
+        case "authorizing": return Translation.tr("Waiting for administrator authorization…");
+        case "dependencies": return Translation.tr("Checking package dependencies…");
+        case "syncing": return Translation.tr("Synchronizing package databases…");
+        case "downloading": return Translation.tr("Downloading system packages…");
+        case "verifying": return Translation.tr("Verifying packages…");
+        case "packages": return Translation.tr("Installing system packages…");
+        case "hooks": return Translation.tr("Finishing the package transaction…");
+        case "services": return Translation.tr("Configuring system services…");
+        case "building": return Translation.tr("Preparing desktop tools…");
+        case "translator": return Translation.tr("Preparing the offline translator…");
+        case "configuring": return Translation.tr("Applying desktop settings…");
+        case "installing": return Translation.tr("Installing the update and its dependencies…");
+        default: return Translation.tr("Preparing the update…");
+        }
+    }
+
+    function installActivity() {
+        const lines = installation.tail ?? [];
+        const last = (lines[lines.length - 1] ?? "").trim();
+        if (installation.phase === "downloading") {
+            const file = /^(\S+) downloading\.\.\.$/.exec(last);
+            if (file) return Translation.tr("Package download log · %1").arg(file[1]);
+        } else if (installation.phase === "building" || installation.phase === "translator") {
+            const crate = /^Compiling (\S+) (v\S+)/.exec(last);
+            if (crate) return Translation.tr("Build log · %1").arg(crate[1] + " " + crate[2]);
+        }
+        return Translation.tr("You can close Settings. The update will continue in the background.");
+    }
+
+    function applyInstallation(state) {
+        if ((state.updated_at ?? 0) < (installation.updated_at ?? 0)) return;
+        root.installation = state;
+        if (state.status === "succeeded") updateStateFile.reload();
     }
 
     function configureUpdates(options) {
@@ -40,6 +75,14 @@ ContentPage {
         saveUpdateSettings.command = [root.veloraCommand, "update-settings", ...options];
         saveUpdateSettings.running = true;
     }
+
+    function loadSettingsIfShown() {
+        if (pageShown && !loadUpdateSettings.running)
+            loadUpdateSettings.running = true;
+    }
+
+    Component.onCompleted: Qt.callLater(loadSettingsIfShown)
+    onPageShownChanged: if (pageShown) Qt.callLater(loadSettingsIfShown)
 
     // Written by the velora command (scripts/velora.py), also when the timer checks in the background
     readonly property string veloraStateDir: `${Quickshell.env("XDG_STATE_HOME") || `${FileUtils.trimFileProtocol(Directories.home)}/.local/state`}/velora`
@@ -51,8 +94,13 @@ ContentPage {
         onFileChanged: reload()
         onLoaded: {
             try {
-                root.installation = JSON.parse(text());
-                if (root.installation.status === "succeeded") updateStateFile.reload();
+                const state = JSON.parse(text());
+                if (state.status === "running" && !state.phase_version) {
+                    // The status command also reads pacman's log for an older worker.
+                    if (!root.installing && !readInstallation.running) readInstallation.running = true;
+                } else {
+                    root.applyInstallation(state);
+                }
             } catch (error) {}
         }
     }
@@ -72,7 +120,7 @@ ContentPage {
         running: true
         command: [root.veloraCommand, "update", "--gui-status"]
         stdout: StdioCollector {
-            onStreamFinished: { try { root.installation = JSON.parse(text); } catch (error) {} }
+            onStreamFinished: { try { root.applyInstallation(JSON.parse(text)); } catch (error) {} }
         }
     }
 
@@ -103,7 +151,6 @@ ContentPage {
 
     Process {
         id: loadUpdateSettings
-        running: true
         command: [root.veloraCommand, "update-settings"]
         stdout: StdioCollector {
             onStreamFinished: {
@@ -113,7 +160,7 @@ ContentPage {
         }
         stderr: StdioCollector { onStreamFinished: root.updateError = text.trim() }
         onExited: (exitCode, exitStatus) => {
-            if (exitCode === 0 && root.updateSettings.automatic_checks && !checkVeloraUpdates.running && !root.installing)
+            if (exitCode === 0 && root.pageShown && root.updateSettings.automatic_checks && !checkVeloraUpdates.running && !root.installing)
                 checkVeloraUpdates.running = true;
         }
     }
@@ -167,6 +214,7 @@ ContentPage {
                 spacing: 3
 
                 StyledText {
+                    objectName: "updateStatusMessage"
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
                     text: root.installing ? root.installMessage()
@@ -175,7 +223,7 @@ ContentPage {
                         : checkVeloraUpdates.running ? Translation.tr("Checking for updates…")
                         : root.updateError || root.updateStatus.error ? Translation.tr("Couldn't check for updates")
                         : root.updateStatus.diverged ? Translation.tr("This installation has custom changes. Automatic updates are paused to preserve them.")
-                        : root.updateStatus.dirty && root.updateStatus.available ? Translation.tr("Local changes were detected. Automatic updates are paused to preserve them.")
+                        : root.localChangesBlockUpdate && root.updateStatus.available ? Translation.tr("Local changes were detected. Automatic updates are paused to preserve them.")
                         : root.needsFinish ? Translation.tr("Finish applying this update to your desktop.")
                         : root.updateStatus.available ? Translation.tr("An update is available.")
                         : root.updateStatus.checked_at ? Translation.tr("Velora is up to date.")
@@ -221,9 +269,7 @@ ContentPage {
                 Layout.fillWidth: true
                 visible: root.installing || root.installation.status === "succeeded"
                 wrapMode: Text.Wrap
-                text: root.installing
-                    ? Translation.tr("You can close Settings. Authorization is requested only when system changes need it.")
-                    : Translation.tr("Reopen running applications to load their changes.")
+                text: root.installing ? root.installActivity() : Translation.tr("Reopen running applications to load their changes.")
                 color: Appearance.colors.colSubtext
                 font.pixelSize: Appearance.font.pixelSize.smaller
             }
@@ -244,11 +290,12 @@ ContentPage {
             Layout.bottomMargin: 12
             spacing: 6
             ActionButton {
+                objectName: "installUpdateButton"
                 materialIcon: "download"
                 mainText: root.needsFinish ? Translation.tr("Finish update")
                     : root.installation.status === "failed" ? Translation.tr("Retry update") : Translation.tr("Install update")
                 visible: !!root.updateStatus.available || root.installation.status === "failed"
-                enabled: !root.updateStatus.diverged && !root.updateStatus.dirty && !root.busy
+                enabled: !root.updateStatus.diverged && !root.localChangesBlockUpdate && !root.busy
                 onClicked: root.installUpdate()
             }
             ActionButton {

@@ -14,6 +14,8 @@ function allocate(actor, x, y, width, height) {
         x2: Math.round(x + width), y2: Math.round(y + height)}));
 }
 
+// Display frames from the atlas published by greeter_wallpaper.py. Pause playback when the view is
+// hidden or power saving disables animation.
 function mediaLoop(animation) {
     if (!animation || !/^animation-[a-f0-9]{64}\.jpg$/.test(animation.atlas) ||
         !Number.isInteger(animation.count) || animation.count < 2 || animation.count > 64) return null;
@@ -54,7 +56,11 @@ function mediaLoop(animation) {
 
 export default class VeloraGreeter extends Extension {
     enable() {
-        if (Main.sessionMode.currentMode !== 'gdm' || Config.PACKAGE_VERSION !== '51.1')
+        // Keep the GDM guard even when Shell's extension version validation is disabled.
+        const release = /^(\d+)(?:\.\d+)*$/.exec(Config.PACKAGE_VERSION);
+        if (Main.sessionMode.currentMode !== 'gdm' || !this.metadata['shell-version'].includes(release?.[1]))
+            return;
+        if (typeof LoginDialog.prototype._init !== 'function' || typeof LoginDialog.prototype.vfunc_allocate !== 'function')
             return;
         this._dialogs = new Map();
         this._paletteFile = Gio.File.new_for_path('/var/lib/velora-greeter/palette.css');
@@ -85,7 +91,7 @@ export default class VeloraGreeter extends Extension {
                 try { extension._layout(this, view, box); } catch (error) { console.error(error); extension.disable(); }
             }
         });
-        if (Main.screenShield._dialog instanceof LoginDialog)
+        if (Main.screenShield?._dialog instanceof LoginDialog)
             this._attach(Main.screenShield._dialog);
         this._tick = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 1, () => {
             this._updateClock();

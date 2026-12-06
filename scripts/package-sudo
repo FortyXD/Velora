@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Used directly by the installer and on a private PATH for makepkg and AUR helpers.
+set -eu
+original=("$@")
+askpass=()
+if [[ ${VELORA_GUI_UPDATE:-} == 1 ]]; then askpass+=(-A); fi
+sudo_flags=()
+while [[ ${1-} == -k || ${1-} == -n || ${1-} == -A ]]; do
+    sudo_flags+=("$1")
+    shift
+done
+if [[ ${1-} == -- ]]; then shift; fi
+if [[ ${1-} != pacman && ${1-} != /usr/bin/pacman ]]; then
+    exec /usr/bin/sudo "${askpass[@]}" "${original[@]}"
+fi
+
+shift
+# PID 1 owns the transaction even if its caller or the user manager exits.
+options=(--system --quiet --wait --collect --service-type=exec --same-dir
+         --unit="velora-pacman-${UID}-$$" --setenv=LC_ALL=C.UTF-8)
+if [[ ${VELORA_GUI_UPDATE:-} == 1 ]]; then
+    options+=(--property=StandardOutput=journal --property=StandardError=journal)
+    help=$(/usr/bin/systemd-run --help)
+    if [[ $help == *--verbose* ]]; then options+=(--verbose); fi
+    if [[ $help == *--output=* ]]; then options+=(--output=cat); fi
+else
+    # Forward the original streams for interactive confirmations. The terminal
+    # remains owned by the client, so its hangup cannot signal pacman's group.
+    options+=(--pipe)
+fi
+for variable in http_proxy https_proxy ftp_proxy all_proxy no_proxy HTTP_PROXY HTTPS_PROXY FTP_PROXY ALL_PROXY NO_PROXY; do
+    if [[ -v $variable ]]; then options+=("--setenv=$variable"); fi
+done
+exec /usr/bin/sudo "${askpass[@]}" "${sudo_flags[@]}" /usr/bin/systemd-run "${options[@]}" -- \
+    /usr/bin/systemd-inhibit --what=shutdown --mode=block --who=Velora \
+    --why="Installing system packages" /usr/bin/pacman "$@"

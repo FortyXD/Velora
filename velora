@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Resolve the installed command's symlink so its Python modules are loaded from the matching
+# checkout or package.
 velora_root=$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd -P)
 if ! command -v python3 >/dev/null 2>&1; then
     printf 'Velora requires Python 3.11 or newer. On Arch: sudo pacman -S python\n' >&2
     exit 1
+fi
+# The optional Windows backend uses pacman's python-vdf and Pillow modules.
+if [[ ${1:-} == windows-apps && -x /usr/bin/python3 ]]; then
+    exec /usr/bin/python3 "$velora_root/scripts/velora.py" "$@"
 fi
 exec python3 "$velora_root/scripts/velora.py" "$@"

@@ -58,6 +58,7 @@ class RuntimeTests(IsolatedTest):
                 patch.object(velora, "build_native_helper"), \
                 patch.object(velora, "build_window_plugin"), \
                 patch.object(velora, "build_file_dialog"), \
+                patch.object(velora, "build_widget_cursor"), \
                 patch.object(velora, "install_fonts"), \
                 patch.object(velora, "runtime_problems", return_value=["Missing QML module: QtMultimedia"]), \
                 patch.object(velora, "link_configuration") as link:
@@ -172,16 +173,26 @@ class DesktopServiceTests(IsolatedTest):
     def test_enables_network_audio_and_keyboard_on_a_new_desktop(self):
         args = velora.parser().parse_args(["deps"])
         with patch.object(velora, "competing_network_units", return_value=(set(), set())), \
+                patch.object(velora, "input_ready", return_value=False), \
                 patch.object(velora, "service_active", return_value=False), patch.object(velora, "run") as run:
             velora.configure_desktop_services(args)
             velora.configure_network(args)
         commands = [call.args[0] for call in run.call_args_list]
         self.assertIn(["sudo", "systemctl", "enable", "--now", "NetworkManager.service"], commands)
-        enable = next(command for command in commands if command[:4] == ["systemctl", "--user", "--no-reload", "enable"])
+        enable = next(command for command in commands if command[:4] == ["systemctl", "--user", "--root=/", "enable"])
         self.assertEqual(set(enable[4:]), {"pipewire.socket", "pipewire-pulse.socket", "wireplumber.service", "ydotool.service"})
         self.assertIn(["sudo", "modprobe", "uinput"], commands)
         self.assertIn(["sudo", "udevadm", "settle"], commands)
         self.assertFalse(any("usermod" in command or "chmod" in command for command in commands))
+
+    def test_applies_changed_rules_to_an_existing_uinput_device_after_a_kernel_upgrade(self):
+        args = velora.parser().parse_args(["deps"])
+        with patch.object(velora, "input_ready", return_value=True), patch.object(velora, "files_equal", return_value=False), \
+                patch.object(velora, "service_active", return_value=False), patch.object(velora, "run") as run:
+            velora.configure_desktop_services(args)
+        commands = [call.args[0] for call in run.call_args_list]
+        self.assertNotIn(["sudo", "modprobe", "uinput"], commands)
+        self.assertIn(["sudo", "udevadm", "trigger", "--subsystem-match=misc", "--sysname-match=uinput"], commands)
 
     def test_keeps_an_existing_network_manager_running(self):
         args = velora.parser().parse_args(["deps"])
@@ -237,14 +248,21 @@ class DesktopServiceTests(IsolatedTest):
         with patch.object(velora, "run", side_effect=list_units):
             self.assertEqual(velora.competing_network_units(), (set(), set()))
 
+    @unittest.skipUnless(shutil.which("systemctl"), "requires systemctl")
     def test_user_services_are_enabled_even_without_a_running_user_manager(self):
-        def run(command, **kwargs):
-            if command == ["systemctl", "--user", "daemon-reload"]:
-                raise velora.VeloraError("no user bus")
+        config = self.base / "config/systemd/user"
+        config.mkdir(parents=True)
+        runtime = self.base / "run"
+        runtime.mkdir(mode=0o700)
+        units = ("pipewire.socket", "pipewire-pulse.socket", "wireplumber.service", "ydotool.service")
+        for unit in units:
+            (config / unit).write_text("[Install]\nWantedBy=default.target\n")
         args = velora.parser().parse_args(["deps"])
-        with patch.object(velora, "service_active", return_value=False), patch.object(velora, "run", side_effect=run) as calls:
+        with patch.dict(os.environ, XDG_RUNTIME_DIR=str(runtime), DBUS_SESSION_BUS_ADDRESS="unix:path=/nonexistent/velora-test-bus"), \
+                patch.object(velora, "files_equal", return_value=True), patch.object(velora, "input_ready", return_value=True):
             velora.configure_desktop_services(args)
-        self.assertTrue(any(call.args[0][:4] == ["systemctl", "--user", "--no-reload", "enable"] for call in calls.call_args_list))
+        for unit in units:
+            self.assertEqual((config / "default.target.wants" / unit).resolve(strict=True), config / unit)
 
     def test_service_dry_run_passes_dry_to_every_mutating_command(self):
         args = velora.parser().parse_args(["deps", "--dry-run"])

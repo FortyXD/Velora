@@ -6,10 +6,10 @@ import shutil
 from unittest.mock import patch
 
 from test_velora import IsolatedTest, PROJECT, velora
-import builds
-from journal import stage_application_files
-import journal as install_journal
-from runtime import sync_runtime
+from installer import builds
+from installer.journal import stage_application_files
+from installer import journal as install_journal
+from installer.runtime import sync_runtime
 
 
 class InstallerAuditTests(IsolatedTest):

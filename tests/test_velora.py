@@ -46,6 +46,36 @@ class IsolatedTest(unittest.TestCase):
 
 
 class NativeToolsTests(IsolatedTest):
+    def test_window_plugin_matches_the_installed_compositor(self):
+        bundled = self.base / "lib/hypr"
+        bundled.mkdir(parents=True)
+        name = "libvelora-windows.so"
+        (bundled / name).write_text("legacy plugin")
+        (bundled / "libvelora-debug-hud.so").write_text("HUD")
+        for abi in ("current-abi", "previous-abi"):
+            (bundled / abi).mkdir()
+            (bundled / abi / name).write_text(abi)
+
+        def commands(command, **kwargs):
+            if command == ["Hyprland", "--version-json"]:
+                return json.dumps({"version": "0.57.2", "abiHash": "current-abi"})
+            if command[:2] == ["cmake", "--build"]:
+                build = Path(command[2])
+                build.mkdir(parents=True)
+                (build / name).write_text("rebuilt plugin")
+
+        installed = self.base / "data/velora/hypr/0.57.2" / name
+        with patch.object(velora, "ROOT", self.base), patch.object(velora, "run", side_effect=commands), \
+                patch.object(velora.shutil, "which", return_value="/usr/bin/pkg-config"), \
+                patch.object(velora.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as pkg:
+            velora.build_window_plugin()
+            self.assertEqual(installed.read_text(), "current-abi")
+            pkg.assert_not_called()
+            (bundled / "current-abi" / name).unlink()
+            velora.build_window_plugin()
+            pkg.assert_called_once_with(["pkg-config", "--exists", "hyprland = 0.57.2"])
+            self.assertEqual(installed.read_text(), "rebuilt plugin")
+
     def fake_build(self, command, env=None, dry=False, cwd=None):
         release = Path(env["CARGO_TARGET_DIR"]) / "release"
         release.mkdir(parents=True, exist_ok=True)
@@ -196,12 +226,13 @@ class NativeToolsTests(IsolatedTest):
                 patch.object(velora, "build_native_helper", side_effect=lambda: steps.append("native")), \
                 patch.object(velora, "build_window_plugin"), \
                 patch.object(velora, "build_file_dialog", side_effect=lambda: steps.append("dialog")), \
+                patch.object(velora, "build_widget_cursor", side_effect=lambda: steps.append("widget cursor")), \
                 patch.object(velora, "install_fonts"), \
                 patch.object(velora, "verify_runtime", side_effect=lambda *args: steps.append("verify")), \
                 patch.object(velora, "link_configuration", side_effect=lambda *args: steps.append("link") or self.base):
             velora.install(args)
         dependencies.assert_not_called()
-        self.assertEqual(steps, ["native", "dialog", "verify", "link"])
+        self.assertEqual(steps, ["native", "dialog", "widget cursor", "verify", "link"])
 
     def test_native_build_failure_stops_a_fresh_install_before_linking(self):
         args = velora.parser().parse_args(["install", "--yes", "--skip-packages"])
@@ -448,6 +479,7 @@ class DependencyTests(IsolatedTest):
                 patch.object(velora, "build_native_helper"), \
                 patch.object(velora, "build_window_plugin"), \
                 patch.object(velora, "build_file_dialog"), \
+                patch.object(velora, "build_widget_cursor"), \
                 patch.object(velora, "install_fonts", side_effect=velora.VeloraError("Required fonts are missing")), \
                 patch.object(velora, "link_configuration") as link:
             with self.assertRaisesRegex(velora.VeloraError, "Required fonts are missing"):
@@ -499,7 +531,7 @@ class DependencyTests(IsolatedTest):
         args = velora.parser().parse_args(["install"])
         features, excluded = velora.selected_features(args)
         self.assertNotIn("toolbox", features)
-        self.assertEqual(excluded, ["toolbox"])
+        self.assertEqual(excluded, ["toolbox", "windows-apps"])
 
     def test_dry_dependency_plan_never_executes_package_commands(self):
         args = velora.parser().parse_args(["deps", "--dry-run"])
@@ -518,7 +550,8 @@ class DependencyTests(IsolatedTest):
              patch.object(velora.shutil, "which", side_effect=lambda name: "/usr/bin/paru" if name == "paru" else None), \
              patch.object(velora, "run") as run:
             velora.install_dependencies(args, {})
-            self.assertEqual(run.call_args_list[0].args[0][0], "/usr/bin/paru")
+            commands = [call.args[0] for call in run.call_args_list]
+            self.assertEqual(commands[:2], [["sudo", "pacman", "-Syu"], ["/usr/bin/paru", "-S", "--needed", "--", "mpvpaper"]])
 
     def test_absent_packages_after_a_successful_helper_exit_stop_before_services(self):
         args = velora.parser().parse_args(["deps"])
@@ -535,9 +568,9 @@ class InstallerTests(IsolatedTest):
     def setUp(self):
         super().setUp()
         self.repo = self.base / "checkout with spaces"
-        (self.repo / "scripts").mkdir(parents=True)
+        (self.repo / "scripts/installer").mkdir(parents=True)
         shutil.copy(PROJECT / "scripts/install.sh", self.repo / "scripts/install.sh")
-        shutil.copy(PROJECT / "scripts/journal.py", self.repo / "scripts/journal.py")
+        shutil.copy(PROJECT / "scripts/installer/journal.py", self.repo / "scripts/installer/journal.py")
         for name in ("hypr", "quickshell", "kitty", "foot", "fuzzel", "matugen", "fish", "fontconfig", "Kvantum",
                      "kde-material-you-colors", "mpv", "wlogout", "xdg-desktop-portal", "zshrc.d", "tmux", "velora"):
             (self.repo / "dots/.config" / name).mkdir(parents=True)
@@ -576,6 +609,26 @@ class InstallerTests(IsolatedTest):
     def link(self, *options):
         return subprocess.run(["bash", str(self.repo / "scripts/install.sh"), "--no-reload", *options],
                               env=self.env, text=True, capture_output=True)
+
+    def test_file_manager_service_preserves_foreign_overrides_and_migrates_owned_links(self):
+        relative = Path("dbus-1/services/org.freedesktop.FileManager1.service")
+        target = Path(self.env["XDG_DATA_HOME"]) / relative
+        target.parent.mkdir(parents=True)
+        target.write_text("custom file manager")
+        result = self.link()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(target.read_text(), "custom file manager")
+        target.unlink()
+        old = Path(self.env["XDG_DATA_HOME"]) / "velora/runtime/dots/.local/share" / relative
+        target.symlink_to(old)
+        result = self.link()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        if os.access("/usr/bin/dolphin", os.X_OK):
+            self.assertEqual(target.readlink(), self.repo / "dots/.local/share" / relative)
+        else:
+            self.assertFalse(target.is_symlink())
+        self.assertTrue(any(path.is_symlink() and path.readlink() == old
+                            for path in self.backup.rglob(relative.name)))
 
     def test_replacement_plan_lists_foreign_targets_and_skips_current_or_unrelated_files(self):
         config = Path(self.env["XDG_CONFIG_HOME"])
@@ -955,6 +1008,7 @@ class InstallerTests(IsolatedTest):
              patch.object(velora, "build_native_helper"), \
              patch.object(velora, "build_window_plugin"), \
              patch.object(velora, "build_file_dialog"), \
+             patch.object(velora, "build_widget_cursor"), \
              patch.object(velora, "install_fonts"), \
              patch.object(velora, "verify_runtime"), \
              patch.object(velora, "register_installation", side_effect=velora.VeloraError("registration failed")):
@@ -1210,6 +1264,38 @@ class UpdateTests(IsolatedTest):
         install.assert_called_once_with(None)
         self.assertTrue(velora.read_json(velora.state_dir() / 'last-update.json')['complete'])
         self.assertFalse(velora.read_json(velora.state_dir() / 'update.json')['available'])
+
+    def test_finishing_current_revision_preserves_staged_and_unstaged_work(self):
+        current = git(self.checkout, "rev-parse", "HEAD")
+        velora.write_json(velora.state_dir() / "last-update.json", {"target": current, "complete": False})
+        tracked = self.checkout / "tracked.txt"
+        tracked.write_text("staged edit")
+        git(self.checkout, "add", "tracked.txt")
+        tracked.write_text("working edit")
+        with patch.object(velora, "install_updated_tree") as install, patch.object(velora, "generated_files_kept") as merge:
+            velora.update(self.args())
+        install.assert_called_once_with(None)
+        merge.assert_not_called()
+        self.assertEqual(git(self.checkout, "show", ":tracked.txt"), "staged edit")
+        self.assertEqual(tracked.read_text(), "working edit")
+        self.assertTrue(velora.read_json(velora.state_dir() / "last-update.json")["complete"])
+
+    def test_finishing_preserves_a_locally_checked_out_submodule_commit(self):
+        git(self.author, "-c", "protocol.file.allow=always", "submodule", "add", str(self.remote), "module")
+        git(self.author, "commit", "-m", "Add a submodule")
+        git(self.author, "push")
+        git(self.checkout, "pull")
+        git(self.checkout, "-c", "protocol.file.allow=always", "submodule", "update", "--init")
+        module = self.checkout / "module"
+        (module / "tracked.txt").write_text("local submodule edit")
+        git(module, "commit", "-am", "Local submodule commit")
+        local = git(module, "rev-parse", "HEAD")
+        current = git(self.checkout, "rev-parse", "HEAD")
+        velora.write_json(velora.state_dir() / "last-update.json", {"target": current, "complete": False})
+        with patch.object(velora, "install_updated_tree") as install, self.assertRaisesRegex(velora.VeloraError, "Local changes"):
+            velora.update(self.args())
+        install.assert_not_called()
+        self.assertEqual(git(module, "rev-parse", "HEAD"), local)
 
     def test_generated_files_survive_the_update_that_stops_tracking_them(self):
         colors = "dots/.config/hypr/hyprland/colors.lua"

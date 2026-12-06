@@ -63,13 +63,24 @@ fi
 
 # Packages and native tools are managed by scripts/velora.py.
 
+# Register a newly created path for reverse-order recovery when the Python installer owns this
+# operation.
 record_change() {
   [[ -n ${VELORA_INSTALL_JOURNAL:-} ]] || return 0
-  python3 "$template_root/scripts/journal.py" "$VELORA_INSTALL_JOURNAL" "$1" "${2:-}"
+  python3 "$template_root/scripts/installer/journal.py" "$VELORA_INSTALL_JOURNAL" "$1" "${2:-}"
 }
 
 back_up() {
-  python3 "$template_root/scripts/journal.py" --back-up "${VELORA_INSTALL_JOURNAL:-}" "$1" "$2"
+  python3 "$template_root/scripts/installer/journal.py" --back-up "${VELORA_INSTALL_JOURNAL:-}" "$1" "$2"
+}
+
+back_up_target() {
+  local target=$1 relative
+  relative=${target#"$target_home"/}
+  [[ $relative != /* ]] || relative="external/${target#/}"
+  mkdir -p -- "$backup_root/$(dirname -- "$relative")"
+  back_up "$target" "$backup_root/$relative"
+  printf '  Backup: %s\n' "$backup_root/$relative"
 }
 
 shapes="$repo_root/dots/.config/quickshell/ii/modules/common/widgets/shapes/ShapeCanvas.qml"
@@ -82,8 +93,10 @@ if [[ ! -f $shapes ]]; then
   fi
 fi
 
+# Handle dangling links as existing targets. The preview and write paths must agree on what would be
+# moved into the backup.
 link_item() {
-  local source=$1 target=$2 relative
+  local source=$1 target=$2
   # A packaged install populates its writable runtime after confirmation.
   if [[ ! -e $source ]] && ! { $dry_run && [[ $source == "$repo_root/"* && -e "$template_root/${source#"$repo_root/"}" ]]; }; then
     printf 'Missing source: %s\n' "$source" >&2
@@ -97,11 +110,7 @@ link_item() {
   if $dry_run; then preview_replacement "$target"; return; fi
   mkdir -p -- "$(dirname -- "$target")"
   if [[ -e $target || -L $target ]]; then
-    relative=${target#"$target_home"/}
-    [[ $relative != /* ]] || relative="external/${target#/}"
-    mkdir -p -- "$backup_root/$(dirname -- "$relative")"
-    back_up "$target" "$backup_root/$relative"
-    printf '  Backup: %s\n' "$backup_root/$relative"
+    back_up_target "$target"
   else
     record_change "$target"
   fi
@@ -280,7 +289,25 @@ fi
 link_item "$repo_root/dots/.local/share/icons/hicolor/scalable/apps/org.velora.Settings.svg" "$data_home/icons/hicolor/scalable/apps/org.velora.Settings.svg"
 link_item "$repo_root/dots/.local/share/applications/org.velora.Settings.desktop" "$data_home/applications/org.velora.Settings.desktop"
 # The Python installer merges Dolphin toolbar additions into the existing XML.
-link_item "$repo_root/dots/.local/share/dbus-1/services/org.freedesktop.FileManager1.service" "$data_home/dbus-1/services/org.freedesktop.FileManager1.service"
+file_manager_service=dbus-1/services/org.freedesktop.FileManager1.service
+service_source="$repo_root/dots/.local/share/$file_manager_service"
+service_target="$data_home/$file_manager_service"
+service_link=$(readlink -- "$service_target" || true)
+managed_service=false
+for source_root in "$repo_root" "$data_home/velora/runtime" "${VELORA_PREVIOUS_SOURCE_ROOT:-}"; do
+  if [[ -n $source_root && $service_link == "$source_root/dots/.local/share/$file_manager_service" ]]; then managed_service=true; fi
+done
+service_changed=false
+if [[ -x /usr/bin/dolphin ]] || { $dry_run && [[ ${VELORA_PREVIEW_DOLPHIN:-} == 1 ]]; }; then
+  if $managed_service || [[ ! -e $service_target && ! -L $service_target ]]; then
+    link_item "$service_source" "$service_target"
+    [[ $service_link == "$service_source" ]] || service_changed=true
+  fi
+elif $managed_service; then
+  # Older versions left this override in front of other file managers even without Dolphin.
+  if $dry_run; then preview_replacement "$service_target"; else back_up_target "$service_target"; fi
+  service_changed=true
+fi
 if [[ -x /usr/local/racket/bin/drracket ]]; then
   link_item "$repo_root/dots/.local/share/applications/drracket.desktop" "$data_home/applications/drracket.desktop"
 fi
@@ -459,7 +486,7 @@ X-KDE-Priority=TopLevel
 Actions=preview;
 
 [Desktop Action preview]
-Name=Quick Look
+Name=File Preview
 Name[ru]=Быстрый просмотр
 Icon=preview
 Exec="$HOME/.local/bin/velora" preview %F
@@ -473,11 +500,11 @@ if $desktop_integration; then
   if $dry_run; then
     for path in "${app_files[@]}"; do preview_replacement "$path"; done
   elif [[ -n ${VELORA_INSTALL_JOURNAL:-} ]]; then
-    python3 "$template_root/scripts/journal.py" --stage-applications "$VELORA_INSTALL_JOURNAL" "${app_files[@]}"
+    python3 "$template_root/scripts/installer/journal.py" --stage-applications "$VELORA_INSTALL_JOURNAL" "${app_files[@]}"
   fi
 fi
 
-if $desktop_integration && command -v xdg-mime >/dev/null 2>&1 && [[ -f /usr/share/applications/org.kde.dolphin.desktop ]]; then
+if $desktop_integration && command -v xdg-mime >/dev/null 2>&1 && [[ -x /usr/bin/dolphin && -f /usr/share/applications/org.kde.dolphin.desktop ]]; then
   if $dry_run; then
     printf 'Would make Dolphin the default handler for directories.\n'
   else
@@ -485,10 +512,10 @@ if $desktop_integration && command -v xdg-mime >/dev/null 2>&1 && [[ -f /usr/sha
     if command -v gio >/dev/null 2>&1; then
       gio mime inode/directory org.kde.dolphin.desktop
     fi
-    if command -v busctl >/dev/null 2>&1; then
-      busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig >/dev/null 2>&1 || true
-    fi
   fi
+fi
+if $desktop_integration && $service_changed && ! $dry_run && command -v busctl >/dev/null 2>&1; then
+  busctl --user --timeout=3s call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig >/dev/null 2>&1 || true
 fi
 
 # Base default apps, archives opening in Dolphin, and the "Open with" chooser for every file type
@@ -510,7 +537,7 @@ if $desktop_integration && command -v kwriteconfig6 >/dev/null 2>&1; then
   if $dry_run; then
     printf 'Would hide Dolphin Activities and use the configured Kitty terminal on F4.\n'
   else
-    python3 "$(dirname -- "${BASH_SOURCE[0]}")/kde.py"
+    python3 "$(dirname -- "${BASH_SOURCE[0]}")/desktop/kde.py"
     kwriteconfig6 --file "$config_home/kservicemenurc" --group Show --key kactivitymanagerd_fileitem_linking_plugin false
     kwriteconfig6 --file "$config_home/dolphinrc" --group ContextMenu --key ShowAddToPlaces false
     kwriteconfig6 --file "$config_home/dolphinrc" --group Shortcuts --key show_terminal_panel none

@@ -19,6 +19,7 @@ import Quickshell.Hyprland
  */
 Scope {
     id: root
+    UsageSubscription { service: DateTime; counter: "uptimeUsers"; active: root.shown }
 
     // The first `mainCount` get a big button with a shape of their own, the rest a small one below
     readonly property var actions: [

@@ -2,6 +2,8 @@
 import json
 import os
 from pathlib import Path
+import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -11,6 +13,22 @@ import unittest
 
 
 RUNNER = Path(__file__).resolve().parents[1] / "dots/.config/quickshell/ii/scripts/shell-session"
+
+
+class ShutdownActionsTests(unittest.TestCase):
+    def test_all_desktop_shutdown_actions_honor_inhibitors_before_closing_apps(self):
+        config = Path(__file__).resolve().parents[1] / "dots/.config"
+        shell = (config / "quickshell/ii/modules/common/functions/Session.qml").read_text()
+        layout = (config / "wlogout/layout").read_text()
+        entries = json.loads("[" + re.sub(r"}\s*{", "},{", layout) + "]")
+        actions = {entry["label"]: shlex.split(entry["action"]) for entry in entries}
+        for verb, label in (("poweroff", "shutdown"), ("reboot", "reboot")):
+            command = ["systemctl", "--check-inhibitors=yes", verb]
+            body = re.search(rf"function {verb}\(\)\s*{{([^}}]*)}}", shell)[1].strip()
+            self.assertEqual(body, f"Quickshell.execDetached({json.dumps(command)});")
+            self.assertEqual(actions[label], command)
+        bindings = (config / "hypr/hyprland/keybinds.lua").read_text()
+        self.assertIn("exec([=[systemctl --check-inhibitors=yes poweroff]=])", bindings)
 
 
 class ShellSessionTests(unittest.TestCase):

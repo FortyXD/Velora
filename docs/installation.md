@@ -23,6 +23,32 @@ Before asking for confirmation, the plan lists the existing paths Velora will ba
 
 The desktop and shell components are required. The default Kitty/tmux shell and its prompt dependencies are included in the required components. The installer offers optional applications, Toolbox dependencies, additional fonts and themes, and video wallpaper support. Press Enter to keep the displayed selection, enter component numbers to choose optional components, or enter `none` for the required components only.
 
+**Windows applications** is opt-in. Open **Settings → Advanced → Windows applications**.
+On Arch x86_64 the switch requests administrator authorization in the desktop dialog to
+enable the stock `multilib` repository, update Arch and install the required packages.
+With `multilib` enabled you can also select the component in the installer.
+For unattended installation use `./velora install --with windows-apps`. The first graphical setup
+downloads Proton and its Linux runtime. A terminal installation can prepare them later from Settings.
+
+**Installed Proton versions** lists local builds and lets you choose the default.
+**Available Proton versions** loads the UMU-Proton and GE-Proton catalogs when you open the page.
+Click a release to download it, or **Show older releases** for earlier builds. Downloads are
+available before enabling Windows support. Under **Applications**, each program has its own
+version selector, including shortcuts from the same installer.
+
+Open an EXE in Dolphin to run it once, add a portable application at its current location, or
+start its installer. Opening an MSI offers installation. Programs the installer adds to the
+Windows Start menu or desktop appear in Velora's library, search and Waffle menu. If it creates
+no shortcut, select its installed executable. Settings lets you import existing Wine or Steam
+applications, choose a local Proton build, edit launch arguments, or install Winetricks components.
+Applications from one installer share a prefix. Close its running programs before launching
+one with another Proton version. Imported Wine applications can use Wine or a selected Proton build
+in their existing prefix. For a Steam game, click its row to open the game's compatibility settings
+in Steam. Restart Steam to pick up newly downloaded builds. Disabling support preserves application data and
+releases Velora's file associations. **Delete environment and its data** removes a Velora-managed
+prefix and all programs in that environment.
+
+
 ```bash
 ./velora components
 ./velora install --without toolbox,live-wallpapers
@@ -125,6 +151,34 @@ Older Folis backups remain in `~/.local/state/folis/backups/`. They are kept as-
 | Configuration linking fails | Read the failed command; the installer restores journaled targets. Resolve the cause and rerun. |
 | An update refuses local changes | Review `git status` and commit the changes you want to retain. |
 
+### If Arch reports “Failed to start D-Bus System Message Bus”
+
+From a TTY, find the first error from the broker and compare it with the last package transaction. Use `-b -1` for the preceding boot if necessary.
+
+```bash
+journalctl -b -u dbus-broker.service -u dbus.service --no-pager
+tail -80 /var/log/pacman.log
+```
+
+In a clean Arch VM, an interrupted GDM installation left `/usr/share/dbus-1/system.d/gdm.conf` empty. The broker reported `Invalid XML` and could no longer start. For this exact path, check ownership and package integrity.
+
+```bash
+pacman -Qo /usr/share/dbus-1/system.d/gdm.conf
+pacman -Qkk gdm
+```
+
+When pacman owns the file and its database is intact, complete `sudo pacman -Syu gdm` to restore the vendor copy. For a different vendor file, substitute its owning package. For a policy under `/etc/dbus-1`, inspect the local change. An Arch installation medium and `arch-chroot` provide access when a local login is unavailable. Keep the failed boot journal and pacman log. If pacman also reports database damage or missing ownership, follow the [Arch pacman recovery guide](https://wiki.archlinux.org/title/Pacman#Troubleshooting).
+
+After repairing the file, clear the start-rate limit, start the socket and check the system bus before rebooting.
+
+```bash
+sudo systemctl reset-failed dbus.socket dbus.service
+sudo systemctl start dbus.socket
+busctl --system call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus GetId
+```
+
+Check the other packages from the interrupted transaction with `pacman -Qkk` and review any `.pacnew` files. In the GDM case, GNOME Shell and IBus also needed reinstallation. A reply to `GetId` verifies that the repaired broker is serving requests.
+
 ## XDG locations
 
 The installer respects `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, and `XDG_STATE_HOME`. With the default values, configuration is under `~/.config`, data under `~/.local/share`, and maintenance state under `~/.local/state/velora`.
@@ -145,7 +199,7 @@ The guided installer offers source builds and package installation as separate c
 
 `--build-from-source` without a list selects Hyprland and Quickshell. A list must name packages in the selected dependency components. Official recipes are fetched with `pkgctl repo clone --protocol https`; AUR recipes are cloned directly from AUR. The installer provisions the Arch build tools, runs makepkg as your regular user, and installs the result through pacman. Build and installation errors stop the attempt and retain the diagnostic output. Signature checks are preserved.
 
-Built archives are kept under `$XDG_CACHE_HOME/velora/packages`. Recipe revisions and installed versions are recorded under `$XDG_STATE_HOME/velora/source-builds`. Unchanged stable recipes are reused; `--rebuild` forces a rebuild, and VCS recipes are rebuilt to pick up source changes. Binary-only `-bin` recipes are rejected for source builds. `--skip-aur` also excludes AUR source builds.
+Native builds use a temporary directory under `$XDG_CACHE_HOME/velora/builds`. Completed archives are kept under `$XDG_CACHE_HOME/velora/packages`. Recipe revisions and installed versions are recorded under `$XDG_STATE_HOME/velora/source-builds`. Unchanged stable recipes are reused; `--rebuild` forces a rebuild, and VCS recipes are rebuilt to pick up source changes. Binary-only `-bin` recipes are rejected for source builds. `--skip-aur` also excludes AUR source builds.
 
 See the Arch manuals for [makepkg](https://man.archlinux.org/man/makepkg.8.en) and [pkgctl repo clone](https://man.archlinux.org/man/pkgctl-repo-clone.1.en).
 

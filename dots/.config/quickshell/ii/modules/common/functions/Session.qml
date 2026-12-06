@@ -1,16 +1,11 @@
 pragma Singleton
 import Quickshell
-import qs.services
 import qs.modules.common
 
+// Session-menu actions and shortcuts share these commands. Inspect their systemctl or loginctl
+// invocation when a power action fails.
 Singleton {
     id: root
-
-    function closeAllWindows() {
-        HyprlandData.windowList.map(w => w.pid).forEach(pid => {
-            Quickshell.execDetached(["kill", pid]);
-        });
-    }
 
     function changePassword() {
         Quickshell.execDetached(["bash", "-c", `${Config.options.apps.changePassword}`]);
@@ -25,7 +20,6 @@ Singleton {
     }
 
     function logout() {
-        closeAllWindows();
         Quickshell.execDetached(["pkill", "-i", "Hyprland"]);
     }
 
@@ -38,17 +32,14 @@ Singleton {
     }
 
     function poweroff() {
-        closeAllWindows();
-        Quickshell.execDetached(["bash", "-c", `systemctl poweroff || loginctl poweroff`]);
+        Quickshell.execDetached(["systemctl", "--check-inhibitors=yes", "poweroff"]);
     }
 
     function reboot() {
-        closeAllWindows();
-        Quickshell.execDetached(["bash", "-c", `reboot || loginctl reboot`]);
+        Quickshell.execDetached(["systemctl", "--check-inhibitors=yes", "reboot"]);
     }
 
     function rebootToFirmware() {
-        closeAllWindows();
-        Quickshell.execDetached(["bash", "-c", `systemctl reboot --firmware-setup || loginctl reboot --firmware-setup`]);
+        Quickshell.execDetached(["systemctl", "--check-inhibitors=yes", "--firmware-setup", "reboot"]);
     }
 }

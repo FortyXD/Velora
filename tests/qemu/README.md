@@ -50,7 +50,7 @@ shortcuts and portal routing until restarted. Do not run these commands against
 the host user session.
 
 Inspect screenshots for GDM authentication and session selection, folder creation
-in Dolphin and Firefox, kdialog open/save/directory modes, all Quick Look formats,
+in Dolphin and Firefox, kdialog open/save/directory modes, all File Preview formats,
 and both dock families. Verify login restoration with `velora greeter restore`
 and another GDM start. Keep screenshots, journals, package versions and assertion
 results in `artifacts/qemu/`; failed attempts are evidence, not passing results.
@@ -112,6 +112,17 @@ Finally run the fixture with `--restore` while unlocked to remove instrumentatio
 and restore the saved guest configuration. These markers do not affect the product
 outside this temporary fixture.
 
+## Interrupted package transactions
+
+From an SSH session in the disposable Arch guest, run each scenario against the installed source. Use a fresh SSH session after the logout case. The test uses a real package and post-install hook with a private pacman database. The reboot case requests a normal guest reboot while the hook holds a shutdown inhibitor.
+
+```bash
+cd ~/Velora
+for scenario in storage terminal reboot logout; do
+    bash tests/qemu/update-transaction.sh scripts/update_gui.py "$scenario" || break
+done
+```
+
 ## Free windows and the infinite canvas
 
 Run `python tests/qemu/run.py sync` after starting the desktop guest. With the
@@ -128,7 +139,7 @@ Install the window plugin in the guest through the Velora installer, or copy
 the ABI-matched artifacts from the build machine to the guest atomically.
 
 ```sh
-python tests/qemu/run.py guest 'set -e; d="$HOME/.local/share/velora/hypr"; mkdir -p "$d"; cat > "$d/windows.next"; mv "$d/windows.next" "$d/libvelora-windows.so"' < /tmp/velora-windows-build/libvelora-windows.so
+python tests/qemu/run.py guest 'set -e; d="$HOME/.local/share/velora/hypr/0.57.0"; mkdir -p "$d"; cat > "$d/windows.next"; mv "$d/windows.next" "$d/libvelora-windows.so"' < /tmp/velora-windows-build/libvelora-windows.so
 python tests/qemu/run.py guest 'cat > /tmp/velora-frame-stats.next && mv /tmp/velora-frame-stats.next /tmp/velora-frame-stats.so' < /tmp/velora-frame-stats.so
 ```
 
@@ -181,7 +192,7 @@ Run `python -m unittest discover -s tests -p test_greeter_wallpaper.py -v` insid
 the guest. These tests exercise the real bubblewrap decoder as well as protocol
 bounds, UID checks, session authorization and atomic publication.
 
-Install with `sudo python3 -I scripts/greeter.py apply --source "$PWD" --owner-uid 1000`,
+Install with `sudo python3 -I scripts/desktop/greeter.py apply --source "$PWD" --owner-uid 1000`,
 log in to the guest's graphical session, then run `python3 tests/qemu/greeter-sync.py`.
 This guest-only scenario covers config changes, corrupt inputs, another UID,
 malformed requests, the logind locked hint, opt-out/re-enable and watcher restart.

@@ -23,6 +23,8 @@ The updater checks for local changes and diverged history before replacing sourc
 
 The updater preserves personal shell settings and generated Hyprland files. If it reports edits to project source, review them with `git status`. If the branch has diverged, reconcile your commits with its tracked branch.
 
+On a running Arch desktop, the system service manager runs pacman through its final hook when a terminal closes or the graphical updater loses its session. Terminal installs keep their interactive package confirmations. The session menu and shutdown shortcut respect pacman's shutdown inhibitor. From a TTY, read `/var/log/pacman.log`. Graphical updates also record package output in `sudo journalctl -b -u 'velora-pacman-*'`. A forced power cut during a package write can still require [package recovery](installation.md#if-arch-reports-failed-to-start-d-bus-system-message-bus).
+
 If package installation fails after the Git fast-forward, the source stays at the newer commit. Resolve the reported error and run `velora update` again or select **Finish update** in Settings. The updater resumes installation with your saved choices. `velora status` shows the previous commit and whether installation completed.
 
 After a successful update, restart Quickshell or log in again to load all changed shell code. Velora does not interrupt the active shell automatically.

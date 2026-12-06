@@ -10,6 +10,26 @@ from test_velora import IsolatedTest, velora
 
 @unittest.skipUnless(shutil.which("cmake") and shutil.which("cc"), "CMake and a C compiler are required")
 class FileDialogBuildTests(IsolatedTest):
+    def test_packaged_widget_cursor_installs_into_user_qml_module(self):
+        checkout = self.base / "package"
+        relative = Path("qml/Velora/WidgetCursor")
+        packaged = checkout / "lib/qt6" / relative
+        packaged.mkdir(parents=True)
+        library = packaged / "libvelorawidgetcursor.so"
+        library.write_bytes(b"packaged Qt plugin")
+        wrappers = checkout / "tools/velora-widget-cursor"
+        wrappers.mkdir(parents=True)
+        for name in ("qmldir", "Instance.qml"):
+            (wrappers / name).write_text(name)
+
+        with patch.object(velora, "ROOT", checkout), patch.object(velora, "run") as build:
+            velora.build_widget_cursor()
+        build.assert_not_called()
+        installed = self.base / "data/velora/qt6" / relative
+        self.assertEqual((installed / library.name).read_bytes(), library.read_bytes())
+        self.assertEqual((installed / "qmldir").read_text(), "qmldir")
+        self.assertEqual((installed / "Instance.qml").read_text(), "Instance.qml")
+
     def test_moved_checkout_reuses_cache_and_replaces_installed_addon(self):
         destination = self.base / "data/velora/qt6/plugins/generic/libvelora-file-dialog.so"
         versions = []

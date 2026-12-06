@@ -8,6 +8,9 @@ VELORA_REQUIRE_SANDBOX_TESTS=1 PYTHONPATH=tests python -m unittest test_agent.Ag
 python -m unittest discover -s tests -p test_desktop_extras.py 2>&1 | tee "$HOME/evidence/desktop-tests.log"
 python -m unittest discover -s tests -p test_velora.py 2>&1 | tee "$HOME/evidence/installer-tests.log"
 python -m unittest discover -s tests -p test_update_gui.py 2>&1 | tee "$HOME/evidence/gui-update-tests.log"
+for scenario in storage terminal; do
+    bash tests/qemu/update-transaction.sh scripts/update_gui.py "$scenario" 2>&1 | tee "$HOME/evidence/package-$scenario.log"
+done
 python -m unittest discover -s tests -p test_system_dependencies.py 2>&1 | tee "$HOME/evidence/system-service-tests.log"
 python -m unittest discover -s tests -p 'test_install*.py' 2>&1 | tee "$HOME/evidence/install-extra-tests.log"
 python -m unittest discover -s tests -p test_window_thumbnails.py 2>&1 | tee "$HOME/evidence/thumbnail-qml-tests.log"

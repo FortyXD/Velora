@@ -63,7 +63,7 @@ class AurPreferenceTests(IsolatedTest):
         with contextlib.ExitStack() as stack:
             mocks = {}
             for name in ("preflight", "run", "install_dependencies", "build_native_helper", "build_file_dialog",
-                         "build_window_plugin", "install_fonts", "verify_runtime", "configure_greeter", "prepare_source_tree"):
+                         "build_widget_cursor", "build_window_plugin", "install_fonts", "verify_runtime", "configure_greeter", "prepare_source_tree"):
                 mocks[name] = stack.enter_context(patch.object(velora, name))
             mocks["link_configuration"] = stack.enter_context(patch.object(velora, "link_configuration", return_value=self.base))
             stack.enter_context(patch.object(velora, "bluetooth_adapters_present", return_value=False))
@@ -101,6 +101,7 @@ class AurPreferenceTests(IsolatedTest):
                             if command == "install":
                                 self.assertEqual(mocks["link_configuration"].call_args.args[1], ["live-wallpapers", "toolbox"])
                                 mocks["build_file_dialog"].assert_called_once()
+                                mocks["build_widget_cursor"].assert_called_once()
                                 self.assertIsNone(mocks["configure_login"].call_args.kwargs["prepare_gdm"])
                                 mocks["configure_greeter"].assert_not_called()
                             # deps must not silently persist an invocation-only override.

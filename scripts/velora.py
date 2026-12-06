@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 import errno
 import fcntl
@@ -29,18 +29,17 @@ if sys.version_info < (3, 11):
 import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import builds
-import login_manager
-import greeter
-import kde
 import update_gui
-from journal import move_to_backup, read_changes, record_change
-from runtime import sync_runtime
+from desktop import desktop_quote, greeter, kde, login_manager, windows
+from installer import builds
+from installer.journal import move_to_backup, read_changes, record_change
+from installer.runtime import publish_template, sync_runtime
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class VeloraError(Exception):
+    """A maintenance failure whose message can be shown directly to the CLI user."""
     pass
 
 
@@ -49,26 +48,38 @@ class NoUpstream(VeloraError):
 
 
 def run(command, *, cwd=None, capture=False, dry=False, env=None, timeout=None):
+    """Execute one command with a stable locale. Turn a child failure or timeout into a CLI diagnostic."""
     command = [str(arg) for arg in command]
-    if os.environ.get("VELORA_GUI_UPDATE") == "1":
-        executable = Path(command[1] if command[0] == "sudo" and len(command) > 1 else command[0]).name
-        if executable in ("pacman", "makepkg", "yay", "paru") and any(
-                arg in ("--syncdeps", "--install") or arg.startswith(("-S", "-U", "-s")) for arg in command[1:]):
-            if "--noconfirm" not in command:
-                command.insert(command.index("--") if "--" in command else len(command), "--noconfirm")
-            if executable in ("yay", "paru"):
-                options = ["--sudoflags=-A", *(["--answerclean", "None", "--answerdiff", "None", "--answeredit", "None"]
-                                             if executable == "yay" else ["--skipreview"])]
-                index = command.index("--") if "--" in command else len(command)
-                command[index:index] = options
+    gui = os.environ.get("VELORA_GUI_UPDATE") == "1"
+    package_sudo = Path(__file__).with_name("package-sudo")
+    executable = Path(command[1] if command[0] == "sudo" and len(command) > 1 else command[0]).name
+    package_write = executable in ("pacman", "makepkg", "yay", "paru") and any(
+        arg in ("--syncdeps", "--install") or arg.startswith(("-S", "-U", "-s")) for arg in command[1:])
+    if gui and package_write:
+        index = command.index("--") if "--" in command else len(command)
+        if "--noconfirm" not in command:
+            command.insert(index, "--noconfirm")
+        if executable in ("yay", "paru"):
+            command[index:index] = ["--sudoflags=-A", *(["--answerclean", "None", "--answerdiff", "None", "--answeredit", "None"]
+                                                        if executable == "yay" else ["--skipreview"])]
+    protect = package_write and (gui or Path("/run/systemd/seats").is_dir())
+    if protect and command[:2] == ["sudo", "pacman"]:
+        # This also works when the installed version of the GUI worker predates the wrapper.
+        command = ["/usr/bin/bash", str(package_sudo), *command[1:]]
     if dry:
         print("  Would run: " + shlex.join(command))
         return ""
     sys.stdout.flush()
     environment = dict(os.environ if env is None else env, LANG="C.UTF-8", LC_ALL="C.UTF-8")
     try:
-        result = subprocess.run(command, cwd=cwd, env=environment, text=True,
-                                capture_output=capture, check=True, timeout=timeout)
+        with ExitStack() as stack:
+            if protect and executable in ("makepkg", "yay", "paru"):
+                # The build runs as the user. Protect pacman when the helper calls sudo.
+                folder = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="velora-package-")))
+                (folder / "sudo").symlink_to(package_sudo)
+                environment["PATH"] = str(folder) + os.pathsep + environment.get("PATH", os.defpath)
+            result = subprocess.run(command, cwd=cwd, env=environment, text=True,
+                                    capture_output=capture, check=True, timeout=timeout)
     except subprocess.CalledProcessError as error:
         detail = "\n".join(part.strip() for part in (error.stdout, error.stderr) if part and part.strip()) if capture else ""
         raise VeloraError(f"Command failed ({error.returncode}): {shlex.join(command)}"
@@ -79,14 +90,17 @@ def run(command, *, cwd=None, capture=False, dry=False, env=None, timeout=None):
 
 
 def xdg(name, default):
+    """Resolve an XDG directory override with a home-relative fallback."""
     return Path(os.environ.get(name) or Path.home() / default).expanduser().absolute()
 
 
 def state_dir():
+    """Return the per-user root for install records, update status and recovery journals."""
     return xdg("XDG_STATE_HOME", ".local/state") / "velora"
 
 
 def read_json(path, default=None):
+    """Treat a missing state file as a first run. Propagate malformed JSON so it can be diagnosed."""
     try:
         return json.loads(path.read_text())
     except FileNotFoundError:
@@ -94,6 +108,7 @@ def read_json(path, default=None):
 
 
 def write_json(path, data):
+    """Replace a state file only after the new JSON has been written and flushed to disk."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as temp:
         temp_path = Path(temp.name)
@@ -108,17 +123,19 @@ def write_json(path, data):
 
 
 @contextmanager
-def operation_lock():
+def operation_lock(filename="operation.lock", busy_message="Another Velora operation is running. Wait for it to finish."):
+    """Keep concurrent writers of the same state out until the context exits."""
     state_dir().mkdir(parents=True, exist_ok=True)
-    with (state_dir() / "operation.lock").open("w") as lock:
+    with (state_dir() / filename).open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:
-            raise VeloraError("Another Velora operation is running. Wait for it to finish.") from error
+            raise VeloraError(busy_message) from error
         yield
 
 
 def manifest():
+    """Load component definitions and validate package names before building a pacman command."""
     with (ROOT / "dependencies/arch.toml").open("rb") as source:
         data = tomllib.load(source)
     if data.get("version") != 1 or not data.get("features"):
@@ -133,14 +150,17 @@ def manifest():
 
 
 def preferences():
+    """Read the choices recorded by the last installation for reuse during updates and relinking."""
     return read_json(state_dir() / "installation.json")
 
 
 def package_metadata():
+    """Read the source revision embedded in an Arch package. An empty mapping denotes a checkout."""
     return read_json(ROOT / ".velora-package.json")
 
 
 def update_options():
+    """Combine saved update settings with the legacy installation timer preference."""
     saved = read_json(state_dir() / "update-settings.json")
     return {"channel": saved.get("channel", "branch"),
             "automatic_checks": saved.get("automatic_checks", not preferences().get("no_updates", False))}
@@ -159,6 +179,7 @@ def update_units():
 
 
 def configure_updates(args):
+    """Persist the selected channel and reconcile the user's timer when automatic checks change."""
     options = update_options()
     if args.channel is not None:
         options["channel"] = args.channel
@@ -183,6 +204,7 @@ def configure_updates(args):
 
 
 def latest_release(repository):
+    """Resolve a GitHub remote to a published stable tag and validate it as a Git ref."""
     match = re.fullmatch(r"(?:https://github\.com/|git@github\.com:)([\w.-]+)/([\w.-]+?)(?:\.git)?/?", repository)
     if not match:
         raise VeloraError("The release channel requires a github.com repository remote.")
@@ -206,6 +228,7 @@ def latest_release(repository):
 
 
 def compare_package_revision(repository, current, target):
+    """Return the installed commit's ahead and behind counts relative to the update target."""
     if current == target:
         return 0, 0
     match = re.fullmatch(r"(?:https://github\.com/|git@github\.com:)([\w.-]+)/([\w.-]+?)(?:\.git)?/?", repository)
@@ -225,6 +248,7 @@ def compare_package_revision(repository, current, target):
 
 
 def build_metadata(root=None):
+    """Preserve the packaged revision when repacking, or derive it from the source checkout."""
     root = ROOT if root is None else root
     existing = read_json(root / ".velora-package.json")
     if existing:
@@ -239,12 +263,14 @@ def build_metadata(root=None):
 
 
 def prepare_source_tree():
+    """Initialize submodules and align them with the revisions recorded by the checkout."""
     status = run(["git", "submodule", "status", "--recursive"], cwd=ROOT, capture=True)
     if any(line and line[0] in "-+U" for line in status.splitlines()):
         run(["git", "submodule", "update", "--init", "--recursive"], cwd=ROOT)
 
 
 def source_selection(args, features, *, wizard=False):
+    """Resolve source-build requests against enabled components and persist them on the parsed arguments."""
     selection = args.build_from_source
     saved = preferences().get("build_from_source", [])
     allowed = {pkg for item in features.values() for pkg in item.get("repo", []) + item.get("aur", [])}
@@ -271,9 +297,16 @@ def source_selection(args, features, *, wizard=False):
 
 
 def selected_features(args, *, wizard=False):
+    """Return the enabled component mapping and excluded names, respecting required components."""
     features = manifest()
     saved = preferences()
     excluded = set(saved.get("without", [])) if args.without is None else set(filter(None, args.without.split(",")))
+    opt_ins = {name for name, item in features.items() if item.get("opt_in")}
+    requested = set(filter(None, (getattr(args, "with_features", "") or "").split(",")))
+    if requested - opt_ins or (args.without is not None and requested & excluded):
+        raise VeloraError("Conflicting or unknown opt-in components: " + ", ".join(sorted(requested)))
+    excluded -= requested
+    excluded |= opt_ins - set(saved.get("opt_ins", [])) - requested
     unknown = excluded - features.keys()
     required = {name for name, item in features.items() if item.get("required")}
     if unknown or excluded & required:
@@ -296,27 +329,19 @@ def selected_features(args, *, wizard=False):
                 raise VeloraError("Enter component numbers from the list, separated by spaces.") from error
             chosen = {optional[number - 1] for number in numbers}
             excluded = set(optional) - chosen
+    if "windows-apps" in features and "windows-apps" not in excluded:
+        features["windows-apps"] = dict(features["windows-apps"], repo=windows.runtime_packages(features["windows-apps"]["repo"]))
+    args.opt_ins = sorted(opt_ins - excluded)
     return {name: item for name, item in features.items() if name not in excluded}, sorted(excluded)
 
 
 def missing_packages(packages):
-    """The packages that are not installed, counting ones provided by another package (curl-git provides curl)."""
-    packages = list(packages)
-    if not packages or not shutil.which("pacman"):
-        return packages
-    try:
-        # pacman -T prints the dependencies nothing installed satisfies and exits with 127 when there are some
-        result = subprocess.run(["pacman", "-T", "--", *packages], text=True, capture_output=True, timeout=120,
-                                env=dict(os.environ, LANG="C.UTF-8", LC_ALL="C.UTF-8"))
-        if result.returncode in (0, 127):
-            return [line.strip() for line in result.stdout.splitlines() if line.strip()]
-    except (OSError, subprocess.TimeoutExpired):
-        pass
-    installed = set(run(["pacman", "-Qq"], capture=True).splitlines())
-    return [pkg for pkg in packages if pkg not in installed]
+    """Ask the package backend which requested dependencies still need installation."""
+    return builds.missing_packages(packages, run)
 
 
 def matugen_can_select_source():
+    """Check the installed executable for the color-selection option used by the desktop."""
     executable = system_tool("matugen")
     if not executable:
         return False
@@ -330,6 +355,7 @@ POLKIT_QML = Path("/usr/lib/qt6/qml/Quickshell/Services/Polkit/qmldir")
 
 
 def package_plan(features, skip_aur=False, source_packages=()):
+    """Return missing official and AUR packages after accounting for source builds and runtime capabilities."""
     repo = sorted({pkg for item in features.values() for pkg in item.get("repo", [])})
     aur = [] if skip_aur else sorted({pkg for item in features.values() for pkg in item.get("aur", [])})
     missing = set(missing_packages(repo + aur))
@@ -380,12 +406,14 @@ UI_FONT_HASHES = {
 
 
 def font_names(text):
+    """Normalize comma-separated fontconfig family aliases for case- and spacing-insensitive comparison."""
     # Fontconfig exposes aliases separated by commas; spacing differs between Qt and fontconfig.
     return {re.sub(r"[\s_-]", "", name).casefold() for line in text.splitlines()
             for name in line.split(",") if name.strip()}
 
 
 def system_tool(name):
+    """Prefer distribution binaries for desktop probes when another toolchain shadows them on PATH."""
     # Conda can shadow fontconfig (with a separate config/cache) and curl (with stale CA paths).
     # The desktop needs the system font database, even when installing from such a terminal.
     system = Path("/usr/bin") / name
@@ -399,6 +427,7 @@ def font_tool(name):
 
 
 def font_installed(family):
+    """Check the font families visible to fontconfig in the current environment."""
     tool = font_tool("fc-list")
     if not tool:
         return False
@@ -406,10 +435,12 @@ def font_installed(family):
 
 
 def ui_font_directory(family):
+    """Locate the private data directory where Velora repairs this font family."""
     return xdg("XDG_DATA_HOME", ".local/share") / ("fonts/velora-" + family.lower().replace(" ", "-"))
 
 
 def verify_font_files(family, font, license_file):
+    """Verify both the bundled font and its license against the recorded hashes."""
     actual = (hashlib.sha256(font.read_bytes()).hexdigest(),
               hashlib.sha256(license_file.read_bytes().replace(b"\r\n", b"\n")).hexdigest())
     for path, digest, expected in zip((font, license_file), actual, UI_FONT_HASHES[family]):
@@ -418,6 +449,7 @@ def verify_font_files(family, font, license_file):
 
 
 def ui_font_needs_install(family):
+    """Detect a missing family or damage to the bundled copy managed in the user's data directory."""
     if not font_installed(family):
         return True
     target = ui_font_directory(family)
@@ -430,6 +462,7 @@ def ui_font_needs_install(family):
 
 
 def install_ui_font(family):
+    """Repair a UI font in the user's font directory and verify its reported family."""
     # The icon font normally comes from pacman. Keep the fallback for --skip-packages
     # installations which have the other official fonts but lack this one.
     slug = family.lower().replace(" ", "-")
@@ -494,7 +527,13 @@ def install_fonts(dry=False):
 
 
 def preflight(args, features):
+    """Check tools, source paths and package-manager readiness before installation changes begin."""
     errors = []
+    if "windows-apps" in features and not args.skip_packages:
+        missing = missing_packages(features["windows-apps"]["repo"])
+        setup = windows.repository_setup(packages_missing=bool(missing))
+        if setup.problem:
+            errors.append(setup.problem)
     for tool in ("bash", "git", "python3"):
         if not shutil.which(tool):
             errors.append(f"Missing command: {tool}")
@@ -510,6 +549,9 @@ def preflight(args, features):
             errors.append(f"Repository file is missing: {source}. Use a complete clone of Velora.")
     if errors:
         raise VeloraError("Preflight failed:\n  - " + "\n  - ".join(errors))
+    if not args.skip_packages and not args.dry_run:
+        login_manager.verify_system_bus_policies()
+        builds.verify_pacman_idle(run)
 
 
 def bluetooth_adapters_present(sysfs=Path("/sys/class/bluetooth")):
@@ -518,6 +560,7 @@ def bluetooth_adapters_present(sysfs=Path("/sys/class/bluetooth")):
 
 
 def service_active(unit, *, user=False):
+    """Return whether systemd reports a unit active in the requested manager."""
     try:
         return run(["systemctl", *(["--user"] if user else []), "is-active", unit], capture=True, timeout=10) == "active"
     except VeloraError:
@@ -525,6 +568,7 @@ def service_active(unit, *, user=False):
 
 
 def ensure_system_service(unit, *, dry=False):
+    """Enable and start a system unit when its current state needs repair."""
     if service_active(unit):
         try:
             enabled = run(["systemctl", "is-enabled", unit], capture=True, timeout=10)
@@ -541,6 +585,7 @@ NETWORK_COMPETITORS = ("systemd-networkd.service", "systemd-networkd.socket", "i
 
 
 def competing_network_units(*, dry=False):
+    """Return active and boot-enabled competitors, accounting for iwd used by NetworkManager."""
     def listed(command, states):
         # systemctl returns status 1 for an unmatched unit argument, including on a healthy NM-only boot.
         output = run(["systemctl", command, "--plain", "--no-legend", "--no-pager", f"--state={states}"],
@@ -566,6 +611,7 @@ def competing_network_units(*, dry=False):
 
 
 def plan_network(args):
+    """Resolve whether to keep the current network stack or migrate it on the next boot."""
     if args.skip_packages:
         return
     saved = preferences()
@@ -594,6 +640,7 @@ def plan_network(args):
 
 
 def restore_network_boot(plan):
+    """Replay the saved unit enablement choices after an interrupted network migration."""
     units = plan["previous"]
     if not all(isinstance(unit, str) and not unit.startswith("-") and "/" not in unit
                and any(fnmatchcase(unit, pattern) for pattern in NETWORK_COMPETITORS) for unit in units):
@@ -606,6 +653,7 @@ def restore_network_boot(plan):
 
 
 def configure_network(args, backup=None):
+    """Apply the selected boot configuration and record recovery information before switching units."""
     if args.skip_packages or args.network_manager == "keep":
         return
     active, enabled = competing_network_units(dry=args.dry_run)
@@ -636,6 +684,7 @@ def configure_network(args, backup=None):
 
 
 def files_equal(source, target):
+    """Compare file contents for idempotent installation. A missing file requires installation."""
     try:
         return Path(source).read_bytes() == Path(target).read_bytes()
     except OSError:
@@ -643,6 +692,7 @@ def files_equal(source, target):
 
 
 def input_ready():
+    """Check whether the desktop's virtual input device exists."""
     # uaccess grants access when the user becomes active on a seat. An SSH update
     # must not request root just because its caller is not the graphical user yet.
     return Path('/dev/uinput').exists()
@@ -655,11 +705,13 @@ UINPUT_RULES = {
 
 
 def remember_system_change(backup, filename, **changes):
+    """Merge recovery details into the system integration record for this backup."""
     path = backup / filename
     write_json(path, dict(read_json(path), **changes))
 
 
 def configure_desktop_services(args, backup=None):
+    """Set up audio and virtual input for the selected installation and record reversible system changes."""
     # uaccess grants only the active local session access to uinput. Do not add the user to the
     # input group, which would also grant access to physical keyboard event devices.
     input_changed = False
@@ -677,8 +729,10 @@ def configure_desktop_services(args, backup=None):
                 print(f"Backing up the existing system configuration at {target} before replacement.")
             run(["sudo", "install", "-DTm644", *options, source, target], dry=args.dry_run)
             input_changed = True
-    if input_changed or not input_ready():
+    needs_input_module = not input_ready()
+    if needs_input_module:
         run(["sudo", "modprobe", "uinput"], dry=args.dry_run)
+    if input_changed or needs_input_module:
         run(["sudo", "udevadm", "control", "--reload-rules"], dry=args.dry_run)
         run(["sudo", "udevadm", "trigger", "--subsystem-match=misc", "--sysname-match=uinput"], dry=args.dry_run)
         run(["sudo", "udevadm", "settle"], dry=args.dry_run)
@@ -692,8 +746,8 @@ def configure_desktop_services(args, backup=None):
             options = ["--backup=numbered"] if os.path.lexists(dropin) else []
             run(["install", "-DTm644", *options, override, dropin], dry=args.dry_run)
     units = ["pipewire.socket", "pipewire-pulse.socket", "wireplumber.service", "ydotool.service"]
-    # Enabling works before a graphical login, even without a running user service manager.
-    run(["systemctl", "--user", "--no-reload", "enable", *units], dry=args.dry_run)
+    # Write unit links for this user even when their service manager is offline.
+    run(["systemctl", "--user", "--root=/", "enable", *units], dry=args.dry_run)
     try:
         run(["systemctl", "--user", "daemon-reload"], dry=args.dry_run)
         # start is a no-op for a daemon still listening on the pre-install socket.
@@ -715,6 +769,7 @@ RUNTIME_COMMANDS = {
                      "starship", "fzf", "eza", "bat", "rg", "zoxide"),
     "toolbox": ("yt-dlp", "qrencode", "zbarimg", "pdfinfo", "pdftoppm", "qpdf", "7z", "pandoc", "gs"),
     "live-wallpapers": ("mpvpaper",),
+    "windows-apps": ("umu-run", "wrestool"),
 }
 QML_RUNTIME_MODULES = ("QtQuick", "QtQuick/Controls", "QtQuick/Layouts", "QtQuick/Effects", "QtMultimedia",
                        "QtPositioning", "Qt5Compat/GraphicalEffects", "QtQuick/Controls/FluentWinUI3",
@@ -728,6 +783,7 @@ QML_RUNTIME_MODULES = ("QtQuick", "QtQuick/Controls", "QtQuick/Layouts", "QtQuic
 
 
 def runtime_problems(features, *, skip_aur=False, qml_root=Path("/usr/lib/qt6/qml")):
+    """Collect missing executables, QML modules and other runtime requirements for the selected features."""
     problems = []
     for feature, commands in RUNTIME_COMMANDS.items():
         if feature not in features or (skip_aur and feature == "live-wallpapers"):
@@ -758,6 +814,7 @@ def runtime_problems(features, *, skip_aur=False, qml_root=Path("/usr/lib/qt6/qm
 
 
 def verify_runtime(features, args):
+    """Stop installation with the collected diagnostics if the desktop cannot load its dependencies."""
     if args.dry_run:
         print("  Would verify runtime commands, QML modules and the native shell helper.")
         return
@@ -769,9 +826,11 @@ def verify_runtime(features, args):
 
 
 def install_dependencies(args, features):
+    """Reconcile official packages, AUR packages and requested source builds for the selected components."""
     if args.skip_packages:
         print("Skipping packages and system services (--skip-packages).")
         return
+    update_gui.report_phase("dependencies")
     sources = getattr(args, "source_packages", [])
     repo, aur = package_plan(features, args.skip_aur, sources)
     print(f"Dependencies to install or repair: {len(repo)} Arch packages, {len(aur)} AUR packages.", flush=True)
@@ -786,18 +845,23 @@ def install_dependencies(args, features):
         run(["sudo", "pacman", "-Syu", "--needed", "--", *prerequisites], dry=args.dry_run)
         official = {pkg for item in features.values() for pkg in item.get("repo", [])}
         for name in sources:
+            update_gui.report_phase("building")
             builds.build_dependency(name, official=name in official, run=run,
                                    state=state_dir() / "source-builds",
                                    cache=xdg("XDG_CACHE_HOME", ".cache") / "velora/packages",
                                    dry=args.dry_run, force=args.rebuild)
     if aur:
+        if not (repo or sources):
+            # AUR helpers may ask pacman for official dependencies using the sync database.
+            run(["sudo", "pacman", "-Syu"], dry=args.dry_run)
+        update_gui.report_phase("packages")
         helper = shutil.which("yay") or shutil.which("paru")
         if not helper:
             if args.dry_run:
                 print("  Would build yay from https://aur.archlinux.org/yay.git using makepkg.")
             else:
                 print("No AUR helper found. Building yay from its AUR recipe.", flush=True)
-                with tempfile.TemporaryDirectory(prefix="velora-yay-") as temporary:
+                with builds.build_workspace("velora-yay-") as temporary:
                     checkout = Path(temporary) / "yay"
                     run(["git", "clone", "--depth=1", "https://aur.archlinux.org/yay.git", checkout])
                     run(["makepkg", "-si", "--needed"], cwd=checkout)
@@ -813,6 +877,9 @@ def install_dependencies(args, features):
         if missing:
             raise VeloraError("Package installation is incomplete. Still missing: " + ", ".join(missing)
                               + ". Check the package manager output, then rerun 'velora deps'.")
+    if not args.dry_run:
+        login_manager.verify_system_bus_policies()
+    update_gui.report_phase("services")
     ensure_system_service("power-profiles-daemon", dry=args.dry_run)
     if "shell" in features and args.command != "install":
         configure_desktop_services(args)
@@ -824,6 +891,7 @@ def install_dependencies(args, features):
 
 
 def move_journal_entry(source, destination):
+    """Restore a backed-up path across filesystems while retaining directory permissions and symlinks."""
     source = Path(source)
     if source.is_symlink() or not source.is_dir():
         shutil.move(str(source), destination)
@@ -854,6 +922,7 @@ def move_journal_entry(source, destination):
 
 
 def restore_journal(journal):
+    """Validate backups first, then replay entries in reverse order using a persistent progress cursor."""
     if not journal.exists():
         if journal.with_suffix(".restored").exists() and pending_system_restore(journal.parent):
             restore_backup_system(journal.parent)
@@ -929,10 +998,12 @@ def restore_journal(journal):
 
 
 def pending_system_restore(backup):
+    """Check whether this backup still has system-level integration state to replay."""
     return any((backup / name).is_file() for name in ("network-boot.json", "login-boot.json", "uinput-files.json"))
 
 
 def restore_backup_system(backup):
+    """Restore the boot and desktop integration settings recorded alongside a file journal."""
     path = backup / "network-boot.json"
     if path.is_file():
         restore_network_boot(read_json(path))
@@ -942,7 +1013,7 @@ def restore_backup_system(backup):
         changes = read_json(path)
         login_manager.restore_boot(changes, run)
         if changes.get("new_theme") and (greeter.STATE / "manifest.json").is_file():
-            run(["sudo", "python3", "-I", ROOT / "scripts/greeter.py", "restore"])
+            run(["sudo", "python3", "-I", ROOT / "scripts/desktop/greeter.py", "restore"])
         path.rename(path.with_suffix(".restored"))
         print("Previous graphical login settings restored for the next boot.")
     path = backup / "uinput-files.json"
@@ -959,6 +1030,7 @@ def restore_backup_system(backup):
 
 
 def recover_interrupted_install():
+    """Find unfinished install journals and replay them before starting another installation."""
     for marker in sorted((state_dir() / "backups").glob("*/in-progress"), reverse=True):
         backup = marker.parent
         print(f"Recovering the interrupted installation from {backup}.")
@@ -970,6 +1042,7 @@ def recover_interrupted_install():
 
 
 def journal_target_matches(target, content=None, link=None, remove=False):
+    """Check whether a registration target already has the requested link or exact file contents."""
     if link and target.is_symlink():
         try:
             return target.readlink() == link or target.samefile(link)
@@ -979,6 +1052,7 @@ def journal_target_matches(target, content=None, link=None, remove=False):
 
 
 def journal_file(journal, target, content=None, link=None, remove=False):
+    """Record the original target before replacing or removing a managed integration file."""
     if journal_target_matches(target, content, link, remove):
         return
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -998,18 +1072,13 @@ def journal_file(journal, target, content=None, link=None, remove=False):
 
 
 def systemd_quote(value):
+    """Quote a single argument for a generated systemd unit, including literal percent and dollar signs."""
     # systemd expands percent specifiers and dollar variables inside ExecStart.
     return '"' + str(value).replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%").replace("$", "$$") + '"'
 
 
-def desktop_quote(value):
-    value = str(value)
-    for character in ("\\", '"', "`", "$"):
-        value = value.replace(character, "\\" + character)
-    return '"' + value.replace("\\", "\\\\").replace("%", "%%") + '"'
-
-
 def lens_service_unit(binary):
+    """Build the per-user Lens service definition for the chosen daemon executable."""
     return (
         "[Unit]\nDescription=Velora Lens private search\nPartOf=graphical-session.target\n\n"
         "[Service]\nType=simple\n"
@@ -1019,24 +1088,38 @@ def lens_service_unit(binary):
     )
 
 
-def build_file_dialog(*, dry=False):
-    destination = xdg("XDG_DATA_HOME", ".local/share") / "velora/qt6/plugins/generic/libvelora-file-dialog.so"
-    source = ROOT / "lib/qt6/plugins/generic/libvelora-file-dialog.so"
-    if not source.exists():
-        build = xdg("XDG_CACHE_HOME", ".cache") / "velora/file-dialog-build"
-        # A source update may move the checkout or change the Qt toolchain.
-        # CMake caches absolute source paths, so refresh its configuration each time.
-        run(["cmake", "--fresh", "-S", ROOT / "tools/velora-file-dialog", "-B", build,
+def install_qt_library(tool, build_dir, relative, *, dry):
+    """Prefer the packaged library and rebuild from the current source path for checkout installs."""
+    relative = Path(relative)
+    destination = xdg("XDG_DATA_HOME", ".local/share") / "velora/qt6" / relative
+    source = ROOT / "lib/qt6" / relative
+    if not source.is_file():
+        build = xdg("XDG_CACHE_HOME", ".cache") / "velora" / build_dir
+        run(["cmake", "--fresh", "-S", ROOT / "tools" / tool, "-B", build,
              "-DBUILD_TESTING=OFF", "-DCMAKE_BUILD_TYPE=Release"], dry=dry)
         run(["cmake", "--build", build, "--parallel", "2"], dry=dry)
-        source = build / "libvelora-file-dialog.so"
+        source = build / relative.name
     if dry:
-        print("  Would atomically install the Velora Qt file-dialog addon: " + str(destination))
-        return
-    install_shared_library(source, destination)
+        print(f"  Would install {tool} at {destination}")
+    else:
+        install_shared_library(source, destination)
+    return destination.parent
+
+
+def build_file_dialog(*, dry=False):
+    install_qt_library("velora-file-dialog", "file-dialog-build", "plugins/generic/libvelora-file-dialog.so", dry=dry)
+
+
+def build_widget_cursor(*, dry=False):
+    tool = "velora-widget-cursor"
+    module = install_qt_library(tool, "widget-cursor-build", "qml/Velora/WidgetCursor/libvelorawidgetcursor.so", dry=dry)
+    if not dry:
+        for name in ("qmldir", "Instance.qml"):
+            publish_template(ROOT / "tools" / tool / name, module / name)
 
 
 def install_shared_library(source, destination):
+    """Publish a library by rename so processes using its previous inode can finish."""
     destination.parent.mkdir(parents=True, exist_ok=True)
     # Running Qt applications keep the old inode until they exit.
     with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as output:
@@ -1052,33 +1135,57 @@ def install_shared_library(source, destination):
 
 
 
-def build_window_plugin(*, dry=False):
-    source = ROOT / "lib/hypr/libvelora-windows.so"
-    destination = xdg("XDG_DATA_HOME", ".local/share") / "velora/hypr/libvelora-windows.so"
+def install_hypr_plugin(name, directory, bundled, target, requirement, missing, *, dry):
+    """Prefer a bundled compositor plugin, building locally when compatible headers are present."""
+    library = f"lib{name}.so"
+    source = bundled / library
     if not source.is_file():
         if not dry and (not shutil.which("pkg-config") or
-                        subprocess.run(["pkg-config", "--exact-version=0.57.0", "hyprland"]).returncode):
-            print("Free Windows will use compositor shortcuts. Canvas needs the Hyprland 0.57.0 development headers.")
+                        subprocess.run(["pkg-config", "--exists", requirement]).returncode):
+            print(missing)
             return
-        build = xdg("XDG_CACHE_HOME", ".cache") / "velora/windows-build"
-        run(["cmake", "--fresh", "-S", ROOT / "tools/velora-windows", "-B", build,
-             "-DCMAKE_BUILD_TYPE=Release"], dry=dry)
+        build = xdg("XDG_CACHE_HOME", ".cache") / "velora" / directory
+        run(["cmake", "--fresh", "-S", ROOT / "tools" / name, "-B", build, "-DCMAKE_BUILD_TYPE=Release"], dry=dry)
         run(["cmake", "--build", build, "--parallel", "2"], dry=dry)
-        source = build / "libvelora-windows.so"
+        source = build / library
     if dry:
-        print(f"  Would install Velora window decorations and canvas: {destination}")
+        print(f"  Would install {name}: {target / library}")
     else:
-        install_shared_library(source, destination)
+        install_shared_library(source, target / library)
+
+
+def build_window_plugin(*, dry=False):
+    """Select compositor plugins for the installed Hyprland version and ABI."""
+    bundled = ROOT / "lib/hypr"
+    target = xdg("XDG_DATA_HOME", ".local/share") / "velora/hypr"
+    missing = "Free windows can use compositor shortcuts. Canvas needs a matching Hyprland 0.57.x plugin."
+    try:
+        compositor = json.loads(run(["Hyprland", "--version-json"], capture=True))
+    except (VeloraError, ValueError):
+        compositor = {}
+    version = compositor.get("version", "")
+    abi = compositor.get("abiHash", "")
+    if re.fullmatch(r"0\.57\.\d+", version) and abi:
+        install_hypr_plugin("velora-windows", "windows-build", bundled / abi, target / version,
+                            f"hyprland = {version}", missing, dry=dry)
+    elif dry:
+        print("  Would install the window plugin for a compatible Hyprland compositor.")
+    else:
+        print(missing)
+    install_hypr_plugin("velora-debug-hud", "debug-hud-build", bundled, target, "hyprland >= 0.57.0",
+                        "The performance panel needs Hyprland 0.57 development headers for frame timing and pressed keys.",
+                        dry=dry)
 
 
 def preview(paths):
+    """Keep decoded files in a private runtime directory for the lifetime of the File Preview process."""
     paths = [str(Path(path).expanduser().absolute()) for path in paths]
     shell = xdg("XDG_CONFIG_HOME", ".config") / "quickshell/ii/quicklook.qml"
     if not shell.exists():
         shell = ROOT / "dots/.config/quickshell/ii/quicklook.qml"
     runtime = os.environ.get("XDG_RUNTIME_DIR")
     if not runtime or Path(runtime).stat().st_uid != os.getuid():
-        raise VeloraError("Quick Look requires an active desktop session")
+        raise VeloraError("File Preview requires an active desktop session")
     with tempfile.TemporaryDirectory(prefix="velora-quicklook-", dir=runtime) as directory:
         environment = dict(os.environ, VELORA_PREVIEW_PATHS=json.dumps(paths), VELORA_PREVIEW_DIR=directory)
         # Keep the temporary images alive exactly as long as the separate viewer.
@@ -1092,6 +1199,7 @@ def preview(paths):
 
 
 def registration_targets(args, without, write):
+    """Describe managed files through a callback shared by the install preview and journaled writer."""
     config = xdg("XDG_CONFIG_HOME", ".config")
     data = xdg("XDG_DATA_HOME", ".local/share")
     binary = Path.home() / ".local/bin/velora"
@@ -1128,6 +1236,7 @@ def registration_targets(args, without, write):
         write(timer_link, link=config / "systemd/user/velora-update.timer")
     write(state_dir() / "installation.json", content=json.dumps({
         "repository": str(ROOT), "without": without, "skip_aur": args.skip_aur,
+        "opt_ins": getattr(args, "opt_ins", preferences().get("opt_ins", [])),
         "skip_packages": args.skip_packages, "no_updates": args.no_updates,
         "build_from_source": getattr(args, "source_packages", []),
         "installation_type": "package" if package_metadata() else "checkout",
@@ -1140,10 +1249,12 @@ def registration_targets(args, without, write):
 
 
 def register_installation(journal, args, without):
+    """Apply command, launcher, timer and preference registrations through the recovery journal."""
     registration_targets(args, without, partial(journal_file, journal))
 
 
 def refresh_user_timer():
+    """Reload generated units and reconcile the update timer in the running user session."""
     if shutil.which("systemctl"):
         try:
             run(["systemctl", "--user", "daemon-reload"])
@@ -1159,16 +1270,22 @@ def refresh_user_timer():
 def link_environment(extra=None):
     """The environment for scripts/install.sh: a package installation links its writable runtime copy."""
     environment = dict(os.environ, **(extra or {}))
+    previous = preferences()
+    if previous.get("repository"):
+        environment["VELORA_PREVIOUS_SOURCE_ROOT"] = previous["repository"]
     if package_metadata():
         environment["VELORA_SOURCE_ROOT"] = str(xdg("XDG_DATA_HOME", ".local/share") / "velora/runtime")
     return environment
 
 
 def describe_replacements(args, without):
+    """Combine the linker's NUL-delimited replacement list with planned integration changes."""
     environment = link_environment()
     setting_up_services = getattr(args, "command", "install") == "install" and not args.skip_packages
     if setting_up_services:
         environment["VELORA_PREVIEW_KDE"] = "1"
+        if "applications" not in without:
+            environment["VELORA_PREVIEW_DOLPHIN"] = "1"
     if getattr(args, "build_package", False):
         environment["VELORA_SOURCE_ROOT"] = str(xdg("XDG_DATA_HOME", ".local/share") / "velora/runtime")
     paths = run(["bash", ROOT / "scripts/install.sh", "--list-replacements", "--no-reload"],
@@ -1261,6 +1378,7 @@ def link_configuration(args, without):
 
 
 def activate_configuration(args):
+    """Reload installed units and resume compositor bindings after linking succeeds."""
     refresh_user_timer()
     if not args.no_reload and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") and shutil.which("hyprctl"):
         try:
@@ -1318,6 +1436,7 @@ NATIVE_BINARIES = ("velora-desktop-state", *NATIVE_PACKAGES)
 
 
 def native_helper_path(name="velora-helper"):
+    """Return the per-user executable path shared by checkout and packaged installs."""
     return Path.home() / ".local/bin" / name
 
 
@@ -1358,6 +1477,7 @@ def native_tools_current():
 
 
 def packaged_native_path(name):
+    """Locate the distribution binary copied into the per-user installation."""
     return Path("/usr/bin") / name
 
 
@@ -1417,20 +1537,28 @@ def build_native_helper(dry=False):
     # An existing optional installation can keep both of its downloaded models on upgrade.
     translate = xdg("XDG_DATA_HOME", ".local/share") / "folis/translate"
     if all((translate / "models" / pair / "model/model.bin").is_file() for pair in ("en_ru", "ru_en")):
+        update_gui.report_phase("translator")
         run(["bash", ROOT / "dots/.config/quickshell/ii/scripts/translate/setup.sh", "--engine-only"])
+        update_gui.report_phase("building")
     write_json(state_dir() / "native-tools.json", {"source": fingerprint, "binaries": hashes})
 
 
 def components_state():
     """Each component with whether it is chosen and whether its packages are all there."""
-    without = set(preferences().get("without", []))
+    saved = preferences()
+    without = set(saved.get("without", []))
     result = []
     for name, item in manifest().items():
         packages = item.get("repo", []) + item.get("aur", [])
+        if name == "windows-apps":
+            packages = windows.runtime_packages(packages)
         missing = missing_packages(packages)
         # Split by source, so the setup assistant installs repository packages with pacman and the rest with an AUR helper
         result.append({"id": name, "description": item["description"], "required": bool(item.get("required")),
-                       "selected": name not in without, "installed": not missing, "missing": len(missing),
+                       "selected": name not in without and (not item.get("opt_in") or name in saved.get("opt_ins", [])),
+                       "optIn": bool(item.get("opt_in")),
+                       "unavailableReason": windows.repository_setup(packages_missing=bool(missing)).problem if name == "windows-apps" else "",
+                       "installed": not missing, "missing": len(missing),
                        "packages": len(packages), "packageNames": packages, "missingNames": missing,
                        "missingRepo": [pkg for pkg in missing if pkg not in item.get("aur", [])],
                        "missingAur": [pkg for pkg in missing if pkg in item.get("aur", [])],
@@ -1447,42 +1575,51 @@ def add_features(args):
         raise VeloraError("Unknown components: " + ", ".join(sorted(unknown)))
     saved = preferences()
     without = sorted(set(saved.get("without", [])) - added)
+    requested = set(filter(None, (args.with_features or "").split(",")))
+    args.with_features = ",".join(sorted(requested | {name for name in added if features[name].get("opt_in")}))
     args.without = ",".join(without)
     if not args.dry_run and saved:
-        write_json(state_dir() / "installation.json", dict(saved, without=without))
+        # Keep the previous opt-in until its runtime is ready. Other requested
+        # components retain the normal deps --add behaviour.
+        deferred = set(saved.get("without", [])) & set(args.with_features.split(","))
+        write_json(state_dir() / "installation.json", dict(saved, without=sorted(set(without) | deferred)))
 
 
 def configure_greeter(theme, *, dry=False):
+    """Apply the requested GDM theme using the privileged helper when installation requires it."""
     if theme != "velora":
         return
-    if dry and greeter.version() is None:
+    current = greeter.version()
+    if dry and current is None:
         print("  Would verify the installed GNOME Shell version before applying Velora's GDM theme.")
         return True
-    if greeter.version() not in greeter.SUPPORTED:
+    if not greeter.supports_version(current):
         print("This GNOME version is not verified; keeping the standard greeter.")
         return False
     elif greeter.is_current(ROOT):
         print("GDM theme: already current; no administrator authorization needed.")
     else:
-        run(["sudo", "python3", "-I", ROOT / "scripts/greeter.py", "apply", "--source", ROOT,
+        run(["sudo", "python3", "-I", ROOT / "scripts/desktop/greeter.py", "apply", "--source", ROOT,
              "--owner-uid", str(os.getuid())], dry=dry)
     return True
 
 
 def available_greeter_supported():
+    """Check whether the available GNOME Shell version is supported by the Velora login theme."""
     installed = greeter.version()
     if installed:
-        return installed in greeter.SUPPORTED
+        return greeter.supports_version(installed)
     # Use the local sync database so reviewing the plan does not require a download.
     try:
         info = run(["pacman", "-Si", "--", "gnome-shell"], capture=True, timeout=10)
     except VeloraError:
         return False
     version = re.search(r"^Version\s*:\s*(?:\d+:)?([^\s-]+)-", info, re.MULTILINE)
-    return bool(version and version.group(1) in greeter.SUPPORTED)
+    return bool(version and greeter.supports_version(version.group(1)))
 
 
 def login_plan(args, saved, inventory):
+    """Resolve the manager and theme together before presenting installation choices."""
     requested = args.login_manager
     theme = args.login_theme or saved.get("login_theme")
     interactive = sys.stdin.isatty() and not args.yes and not args.dry_run
@@ -1491,6 +1628,10 @@ def login_plan(args, saved, inventory):
         return requested or saved.get("login_manager", "skip"), theme or "keep"
     if requested is None and (args.login_theme == "velora" or (theme == "velora" and not saved.get("login_manager"))):
         requested = "gdm"
+    elif requested is None and saved and not saved.get("login_manager") and not interactive:
+        # Older installations have no recorded greeter preference. An unattended update
+        # has no prior choice authorizing installation of a new display manager.
+        requested = "skip"
     elif requested is None and not saved.get("login_manager"):
         unused = not any(item["active"] or item["enabled"] for item in inventory["managers"])
         stock_sddm = configured.get("name") == "sddm" and not configured.get("separate_boot_link")
@@ -1511,8 +1652,8 @@ def login_plan(args, saved, inventory):
 
 
 def install(args):
-    if os.environ.get("VELORA_GUI_UPDATE") == "1":
-        print("::velora-phase installing", flush=True)
+    """Carry out the confirmed component plan and restore journaled settings if system setup fails."""
+    update_gui.report_phase("preparing")
     features, without = selected_features(args, wizard=True)
     # Persist the user's AUR choice, including for subsequent updates.
     if args.skip_aur is None:
@@ -1554,6 +1695,7 @@ def install(args):
             install_dependencies(args, features)
         build_native_helper(dry=True)
         build_file_dialog(dry=True)
+        build_widget_cursor(dry=True)
         build_window_plugin(dry=True)
         install_fonts(dry=True)
         verify_runtime(features, args)
@@ -1574,6 +1716,7 @@ def install(args):
     if args.build_package:
         if package_metadata():
             raise VeloraError("Velora is already installed as a package. Use 'velora package' to rebuild its archive.")
+        update_gui.report_phase("building")
         prepare_source_tree()
         builds.build_package(ROOT, xdg("XDG_CACHE_HOME", ".cache") / "velora/packages", build_metadata(), run, install=True)
         run(install_command(Path("/usr/bin/velora"), args, without),
@@ -1582,13 +1725,16 @@ def install(args):
     if not args.skip_packages:
         install_dependencies(args, features)
     # Prepare the desktop runtime before replacing any configuration files.
+    update_gui.report_phase("building")
     if not package_metadata():
         run(["git", "submodule", "update", "--init", "--recursive"], cwd=ROOT)
     build_native_helper()
     build_file_dialog()
+    build_widget_cursor()
     build_window_plugin()
     install_fonts()
     verify_runtime(features, args)
+    update_gui.report_phase("configuring")
     args.finish_system_setup = True
     backup = link_configuration(args, without)
     try:
@@ -1597,7 +1743,7 @@ def install(args):
         configure_network(args, backup)
         remember_login = partial(remember_system_change, backup, "login-boot.json")
         def apply_theme(theme, *, dry=False):
-            if greeter.version() in greeter.SUPPORTED and not (greeter.STATE / "manifest.json").exists():
+            if greeter.supports_version(greeter.version()) and not (greeter.STATE / "manifest.json").exists():
                 remember_login(new_theme=True)
             return configure_greeter(theme, dry=dry)
         login_manager.configure(args.login_manager_choice, run, skip_packages=args.skip_packages,
@@ -1609,6 +1755,7 @@ def install(args):
     (backup / "in-progress").unlink(missing_ok=True)
     (backup / "rollback-space").unlink(missing_ok=True)
     activate_configuration(args)
+    windows.activate("windows-apps" in features)
     print(f"\nVelora installed. Backup: {backup}\nRestore with: velora restore {backup.name}")
     print("Log in to Hyprland: the setup assistant starts on its own (later: Shift+Super+Alt+/).")
     print("Open Settings with Super+I. Update Velora from Settings > General > Software Update, or run: velora update")
@@ -1617,8 +1764,11 @@ def install(args):
 
 
 def install_command(binary, args, without):
+    """Reconstruct the noninteractive install invocation with the selected components and policies."""
     command = [binary, "install", "--yes", "--without", ",".join(without),
                "--build-from-source", ",".join(getattr(args, "source_packages", []))]
+    if opt_ins := sorted(set(getattr(args, "opt_ins", [])) - set(without)):
+        command += ["--with", ",".join(opt_ins)]
     choice = getattr(args, "login_manager_choice", getattr(args, "login_manager", None))
     if choice is not None:
         command += ["--login-manager", choice]
@@ -1637,6 +1787,7 @@ def install_command(binary, args, without):
 
 
 def git(*args):
+    """Read Git output in the source checkout with a bounded wait."""
     return run(["git", *args], cwd=ROOT, capture=True, timeout=60)
 
 
@@ -1652,6 +1803,7 @@ GENERATED_FILES = (
 
 
 def local_changes():
+    """Return porcelain status excluding desktop-generated files that older checkouts still track."""
     return git("status", "--porcelain", "--untracked-files=normal", "--", ".",
                *(f":(exclude){path}" for path in GENERATED_FILES))
 
@@ -1672,6 +1824,7 @@ def generated_files_kept():
 
 
 def installation_pending(revision):
+    """Detect an unfinished update or a legacy settings directory that still needs migration."""
     last = read_json(state_dir() / "last-update.json")
     if last.get("complete") is False and last.get("target") == revision:
         return True
@@ -1687,6 +1840,7 @@ def installation_pending(revision):
 
 
 def update_status(*, fetch=True, channel=None):
+    """Compare the installed revision with its update target and report conditions that block applying it."""
     channel = channel or update_options()["channel"]
     packaged = package_metadata()
     if packaged:
@@ -1745,17 +1899,25 @@ def update_status(*, fetch=True, channel=None):
     version_file = ROOT / "VERSION"
     version = version_file.read_text().strip() if version_file.exists() else current[:12]
     pending = installation_pending(current)
+    dirty = bool(local_changes())
+    blocked = dirty
+    if dirty and pending and current == target:
+        # Finishing applies the current tree. The installer can still check out submodules,
+        # so preserve any locally selected submodule revisions and unresolved merges.
+        blocked = bool(git("ls-files", "--unmerged")) or any(
+            line.startswith(("+", "U")) for line in git("submodule", "status", "--recursive").splitlines())
     return {"branch": branch, "upstream": upstream, "current": current,
             "target": target, "ahead": ahead, "behind": behind,
             "available": behind > 0 or pending, "installation_pending": pending, "diverged": ahead > 0 and behind > 0,
             "repository": repository, "channel": channel, "installation_type": "checkout",
             "current_version": version, "latest_version": release.get("version", target[:12]),
             "release_url": release.get("url", ""),
-            "dirty": bool(local_changes()),
+            "dirty": dirty, "local_changes_block_update": blocked,
             "checked_at": datetime.now(timezone.utc).isoformat(), "error": ""}
 
 
 def install_updated_tree(binary=None):
+    """Run the installer from the updated source using the previously saved installation choices."""
     saved = dict(preferences())
     if os.environ.get("VELORA_GUI_UPDATE") == "1":
         # The update button includes dependencies for the user's selected components.
@@ -1767,8 +1929,8 @@ def install_updated_tree(binary=None):
 
 
 def update(args):
-    if os.environ.get("VELORA_GUI_UPDATE") == "1":
-        print("::velora-phase checking", flush=True)
+    """Check or apply an exact revision and track installation completion separately from fetching the source."""
+    update_gui.report_phase("checking")
     if args.interactive and not sys.stdin.isatty():
         raise VeloraError("Interactive updates must be opened in a terminal.")
     try:
@@ -1808,13 +1970,14 @@ def update(args):
         return
     if status["diverged"]:
         raise VeloraError("This branch has diverged from its remote. Merge or rebase your commits before updating; no files were replaced.")
-    if status["dirty"]:
+    if status.get("local_changes_block_update", status["dirty"]):
         raise VeloraError("Local changes are present. Review 'git status' and commit your work before updating. Velora will not stash or overwrite it.")
     if not status["available"]:
         if native_tools_current():
             print("Already up to date. Native tools match the installed sources.")
         else:
             print("Sources are up to date. Repairing the installed native tools.")
+            update_gui.report_phase("building")
             build_native_helper()
             print("Native tools repaired. The connection service will restart automatically.")
         return
@@ -1843,11 +2006,13 @@ def update(args):
     if status["installation_type"] == "package":
         with tempfile.TemporaryDirectory(prefix="velora-update-") as temporary:
             checkout = Path(temporary) / "source"
+            update_gui.report_phase("fetching")
             run(["git", "clone", "--branch", status["branch"], "--single-branch", "--", status["repository"], checkout])
             run(["git", "checkout", "--detach", status["target"]], cwd=checkout)
             run(["git", "submodule", "update", "--init", "--recursive"], cwd=checkout)
             metadata = build_metadata(checkout)
             metadata["source_branch"] = status["branch"]
+            update_gui.report_phase("building")
             builds.build_package(checkout, xdg("XDG_CACHE_HOME", ".cache") / "velora/packages", metadata, run, install=True)
         install_updated_tree(Path("/usr/bin/velora"))
         write_json(state_dir() / "last-update.json", {"previous": old, "target": status["target"], "complete": True})
@@ -1870,8 +2035,12 @@ def update(args):
 
 
 def doctor(args):
+    """Report missing dependencies, inactive services and stale configuration links for this installation."""
     failed = False
     print("Velora diagnostics — Arch Linux")
+    for problem in login_manager.system_bus_policy_errors():
+        print(f"  Invalid system D-Bus configuration: {problem}")
+        failed = True
     for tool in ("python3", "bash", "git", "pacman", "Hyprland", "qs", "systemctl"):
         found = shutil.which(tool)
         print(f"  {'OK' if found else 'MISSING'}  {tool}" + (f": {found}" if found else ""))
@@ -1923,10 +2092,12 @@ def doctor(args):
 
 
 def parser():
+    """Define CLI subcommands and distinguish absent options from explicit installation choices."""
     result = argparse.ArgumentParser(prog="velora", description="Velora — install, maintain and update your Arch desktop.")
     commands = result.add_subparsers(dest="command")
     for name, description in (("install", "Guided installation or repair"), ("deps", "Install missing dependencies"), ("doctor", "Check the installation without changing it")):
         sub = commands.add_parser(name, help=description)
+        sub.add_argument("--with", dest="with_features", metavar="FEATURES", help="Enable opt-in components such as windows-apps")
         sub.add_argument("--without", default=None, help="Comma-separated optional features to omit")
         sub.add_argument("--dry-run", action="store_true", help="Show changes without applying them")
         aur = sub.add_mutually_exclusive_group()
@@ -1956,7 +2127,10 @@ def parser():
         if name == "deps":
             sub.add_argument("--add", default=None, metavar="FEATURES",
                              help="Comma-separated optional features to add to the saved selection, e.g. from the setup assistant")
-    sub = commands.add_parser("preview", help="Quick Look for local files")
+    sub = commands.add_parser("windows-apps", help="Manage Windows applications and their Proton environments")
+    sub.add_argument("action", choices=("enable", "disable", "setup-system", *windows.ARG_COUNTS))
+    sub.add_argument("arguments", nargs=argparse.REMAINDER)
+    sub = commands.add_parser("preview", help="File Preview for local files")
     sub.add_argument("paths", nargs="+")
     sub = commands.add_parser("greeter", help="Inspect or restore the system GDM theme")
     sub.add_argument("action", choices=("status", "restore"))
@@ -1989,7 +2163,51 @@ def parser():
     return result
 
 
+def record_windows_selection(enabled):
+    saved = preferences()
+    selected, without = set(saved.get("opt_ins", [])), set(saved.get("without", []))
+    if enabled:
+        selected.add("windows-apps")
+        without.discard("windows-apps")
+    else:
+        selected.discard("windows-apps")
+        without.add("windows-apps")
+    write_json(state_dir() / "installation.json", dict(saved, opt_ins=sorted(selected), without=sorted(without)))
+
+
+def missing_windows_packages():
+    return missing_packages(windows.runtime_packages(manifest()["windows-apps"]["repo"]))
+
+
+def windows_command(args):
+    action = args.action
+    if action not in ("status", "discover", "releases") and os.geteuid() == 0:
+        raise VeloraError("Run velora windows-apps as your normal user. It requests administrator access for system packages.")
+    if action in ("status", "enable", "disable", "setup-system"):
+        if args.arguments:
+            raise VeloraError(f"Unexpected arguments for windows-apps {action}.")
+        if action == "status":
+            print(json.dumps(windows.status(packages_missing=bool(missing_windows_packages())), ensure_ascii=False))
+            return
+        with operation_lock():
+            enabled = action != "disable"
+            if enabled:
+                windows.setup_system(missing_windows_packages(), allow_upgrade=action == "setup-system")
+            windows.activate(enabled)
+            record_windows_selection(enabled)
+        return
+    try:
+        result = windows.dispatch(action, args.arguments)
+    except (OSError, ValueError) as error:
+        if action in ("open", "launch") and (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")):
+            windows.dialog("--error", windows.tr(str(error)))
+        raise
+    if result is not None:
+        print(json.dumps(result, ensure_ascii=False))
+
+
 def main(argv=None):
+    """Dispatch maintenance requests and coordinate operations that share the installation lock."""
     cli = parser()
     args = cli.parse_args(argv)
     if args.command is None:
@@ -1998,6 +2216,9 @@ def main(argv=None):
         else:
             cli.print_help()
             return 0
+    if args.command == "windows-apps":
+        windows_command(args)
+        return 0
     if args.command == "preview":
         preview(args.paths)
         return 0
@@ -2016,7 +2237,7 @@ def main(argv=None):
             print(json.dumps(greeter.status(), indent=2))
         else:
             with operation_lock():
-                run(["sudo", "python3", "-I", ROOT / "scripts/greeter.py", "restore"])
+                run(["sudo", "python3", "-I", ROOT / "scripts/desktop/greeter.py", "restore"])
                 write_json(state_dir() / "installation.json", dict(preferences(), login_theme="keep"))
         return 0
     if args.command == "components":
@@ -2056,6 +2277,10 @@ def main(argv=None):
             if args.network_manager is None and preferences().get("network_manager") == "keep":
                 args.network_manager = "keep"
             configure_network(args)
+            if not args.dry_run and (args.add or args.with_features or args.without is not None):
+                windows.activate("windows-apps" in features)
+                if "windows-apps" in features or "windows-apps" in (args.without or "").split(","):
+                    record_windows_selection("windows-apps" in features)
         elif args.command == "doctor":
             doctor(args)
         elif args.command == "relink":
@@ -2088,12 +2313,17 @@ def main(argv=None):
             restore_journal(backups / args.backup / "journal.jsonl")
             refresh_user_timer()
 
-    parent_operation = os.environ.get("VELORA_PARENT_OPERATION") == str(os.getppid())
-    if getattr(args, "dry_run", False) or args.command == "doctor" or parent_operation or (args.command == "restore" and args.backup is None):
+    parent_install = args.command == "install" and os.environ.get("VELORA_PARENT_OPERATION") == str(os.getppid())
+    listing_backups = args.command == "restore" and args.backup is None
+    with ExitStack() as locks:
+        if not getattr(args, "dry_run", False) and not parent_install:
+            # Checks fetch Git refs and publish update.json. Only another updater
+            # or a change to its settings needs to serialize with that work.
+            if args.command in ("update", "update-settings"):
+                locks.enter_context(operation_lock("update.lock", "Another Velora update operation is running. Wait for it to finish."))
+            if mutating and not listing_backups:
+                locks.enter_context(operation_lock())
         execute()
-    else:
-        with operation_lock():
-            execute()
     return 0
 
 
