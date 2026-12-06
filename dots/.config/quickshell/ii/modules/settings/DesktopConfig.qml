@@ -24,6 +24,29 @@ SettingsDetailPage {
     })
     readonly property var dock: Config.options.dock
     readonly property var hotCorners: Config.options.hotCorners
+    readonly property string windowBehavior: HyprlandSettings.windowBehavior
+    readonly property bool tiled: HyprlandSettings.windowMode === "tiling"
+    readonly property string behaviorTitle: {
+        switch (windowBehavior) {
+        case "dwindle": return Translation.tr("Dwindle");
+        case "master": return Translation.tr("Master");
+        case "floating": return Translation.tr("Free windows");
+        case "canvas": return Translation.tr("Infinite canvas");
+        default: return windowBehavior;
+        }
+    }
+    property string requestedBehavior: ""
+    onWindowBehaviorChanged: searchContentChanged()
+
+    // Let pending edits reach the settings file before the shell writes the new mode.
+    Timer {
+        interval: 0
+        running: rootPage.requestedBehavior !== "" && !HyprlandSettings.applying
+        onTriggered: {
+            Quickshell.execDetached(["qs", "-c", "ii", "ipc", "call", "windowMode", "set", rootPage.requestedBehavior]);
+            rootPage.requestedBehavior = "";
+        }
+    }
 
     function findChild(node, name) {
         if (!node) return null;
@@ -67,12 +90,6 @@ SettingsDetailPage {
         uniformCellWidths: true
         Layout.fillWidth: true
         columnSpacing: 4
-        readonly property bool free: HyprlandSettings.windowMode !== "tiling"
-        readonly property string current: free ? HyprlandSettings.windowMode : HyprlandSettings.get("general:layout", "dwindle")
-        // Changed by the shell, so windows rearrange under its transition
-        function setMode(mode) {
-            Quickshell.execDetached(["qs", "-c", "ii", "ipc", "call", "windowMode", "set", mode]);
-        }
         SchemeTile {
             id: dwindleTile
             Layout.fillWidth: true
@@ -81,11 +98,8 @@ SettingsDetailPage {
             frameWidth: Math.min(96, Math.max(54, (modes.width - 12) / modes.columns - 20))
             frameHeight: frameWidth * 60 / 96
             label: Translation.tr("Dwindle")
-            selected: parent.current === "dwindle"
-            onClicked: {
-                HyprlandSettings.set("general:layout", "dwindle");
-                if (parent.free) parent.setMode("tiling");
-            }
+            selected: rootPage.windowBehavior === "dwindle"
+            onClicked: rootPage.requestedBehavior = "dwindle"
             Item {
                 width: 96; height: 60
                 transformOrigin: Item.TopLeft
@@ -104,11 +118,8 @@ SettingsDetailPage {
             frameWidth: Math.min(96, Math.max(54, (modes.width - 12) / modes.columns - 20))
             frameHeight: frameWidth * 60 / 96
             label: Translation.tr("Master")
-            selected: parent.current === "master"
-            onClicked: {
-                HyprlandSettings.set("general:layout", "master");
-                if (parent.free) parent.setMode("tiling");
-            }
+            selected: rootPage.windowBehavior === "master"
+            onClicked: rootPage.requestedBehavior = "master"
             Item {
                 width: 96; height: 60
                 transformOrigin: Item.TopLeft
@@ -127,8 +138,8 @@ SettingsDetailPage {
             frameWidth: Math.min(96, Math.max(54, (modes.width - 12) / modes.columns - 20))
             frameHeight: frameWidth * 60 / 96
             label: Translation.tr("Free windows")
-            selected: parent.current === "floating"
-            onClicked: parent.setMode("floating")
+            selected: rootPage.windowBehavior === "floating"
+            onClicked: rootPage.requestedBehavior = "floating"
             Item {
                 width: 96; height: 60
                 transformOrigin: Item.TopLeft
@@ -145,8 +156,8 @@ SettingsDetailPage {
             frameWidth: freeTile.frameWidth
             frameHeight: freeTile.frameHeight
             label: Translation.tr("Infinite canvas")
-            selected: modes.current === "canvas"
-            onClicked: modes.setMode("canvas")
+            selected: rootPage.windowBehavior === "canvas"
+            onClicked: rootPage.requestedBehavior = "canvas"
             Item {
                 width: 96; height: 60
                 transformOrigin: Item.TopLeft
@@ -208,19 +219,13 @@ SettingsDetailPage {
                     Layout.alignment: Qt.AlignTop
                     minimumCardHeight: desktopGrid.columns === 2 ? desktopPreviewSection.naturalCardHeight : 0
                     title: Translation.tr("How windows behave")
+                    description: rootPage.windowBehavior === "canvas" ? FreeWindows.canvasStatusHint : ""
                     ContentSubsection {
                         enabled: HyprlandSettings.ready
                         WindowModes {}
-                        StyledText {
-                            visible: HyprlandSettings.windowMode === "canvas"
-                            Layout.fillWidth: true
-                            wrapMode: Text.Wrap
-                            color: Appearance.colors.colSubtext
-                            text: Translation.tr("Super + middle drag pans. Super + scroll zooms. Super + Home fits all windows. Super + End returns to 100%.")
-                        }
                     }
                     HyprSlider {
-                        visible: desktopGrid.width >= 700
+                        visible: rootPage.tiled && desktopGrid.width >= 700
                         option: "general:gaps_in"
                         fallback: 5
                         integer: true
@@ -233,10 +238,16 @@ SettingsDetailPage {
                         branch: windowsBranch
                         title: Translation.tr("Window settings")
                         buttonIcon: "view_quilt"
-                        summary: HyprlandSettings.windowMode === "canvas" ? Translation.tr("Infinite canvas")
-                            : HyprlandSettings.windowMode === "floating" ? Translation.tr("Free windows")
-                            : HyprlandSettings.get("general:layout", "dwindle") === "master" ? Translation.tr("Master") : Translation.tr("Dwindle")
-                        detail: Translation.tr("Borders, gaps and focus")
+                        summary: rootPage.behaviorTitle
+                        detail: {
+                            switch (rootPage.windowBehavior) {
+                            case "dwindle": return Translation.tr("Splits and window placement");
+                            case "master": return Translation.tr("Master area and stack");
+                            case "floating": return Translation.tr("Window placement and snapping");
+                            case "canvas": return Translation.tr("Zoom, minimap and shortcuts");
+                            default: return Translation.tr("Borders, gaps and focus");
+                            }
+                        }
                     }
                 }
             }
@@ -321,23 +332,29 @@ SettingsDetailPage {
 
             ContentSection {
                 icon: "view_quilt"
-                title: Translation.tr("Windows")
-                description: Translation.tr("Free windows stay where you put them, as on Windows and macOS. Tiling puts new windows next to each other automatically.")
-
-                ContentSubsection {
-                    title: Translation.tr("How windows behave")
-                    enabled: HyprlandSettings.ready
-                    WindowModes {}
-                    StyledText {
-                        visible: HyprlandSettings.windowMode === "canvas"
-                        Layout.fillWidth: true
-                        wrapMode: Text.Wrap
-                        color: Appearance.colors.colSubtext
-                        text: Translation.tr("Super + middle drag pans. Super + scroll zooms. Super + Home fits all windows. Super + End returns to 100%.")
+                title: Translation.tr("How windows behave")
+                WindowModes { enabled: HyprlandSettings.ready }
+            }
+            Loader {
+                Layout.fillWidth: true
+                sourceComponent: {
+                    switch (rootPage.windowBehavior) {
+                    case "dwindle": return dwindleSettings;
+                    case "master": return masterSettings;
+                    case "floating": return freeSettings;
+                    case "canvas": return canvasSettings;
+                    default: return null;
                     }
                 }
-
+                Component { id: dwindleSettings; DwindleSettings {} }
+                Component { id: masterSettings; MasterSettings {} }
+                Component { id: freeSettings; FreeWindowSettings {} }
+                Component { id: canvasSettings; CanvasSettings {} }
+            }
+            ContentSection {
+                title: rootPage.tiled ? Translation.tr("Tiled window spacing") : Translation.tr("Snap layouts")
                 HyprSlider {
+                    visible: rootPage.tiled
                     option: "general:gaps_in"
                     fallback: 5
                     integer: true
@@ -353,8 +370,11 @@ SettingsDetailPage {
                     from: 0
                     to: 60
                     buttonIcon: "border_outer"
-                    text: Translation.tr("Gaps around the screen")
+                    text: rootPage.tiled ? Translation.tr("Gaps around the screen") : Translation.tr("Snap layout margin")
                 }
+            }
+            ContentSection {
+                title: Translation.tr("All window modes")
                 HyprSlider {
                     option: "general:border_size"
                     fallback: 1
@@ -369,19 +389,6 @@ SettingsDetailPage {
                     fallback: true
                     buttonIcon: "open_in_full"
                     text: Translation.tr("Resize by dragging the border")
-                }
-                HyprSwitch {
-                    option: "general:snap:enabled"
-                    fallback: true
-                    buttonIcon: "grid_guides"
-                    text: Translation.tr("Snap floating windows")
-                }
-                HyprSwitch {
-                    option: "dwindle:preserve_split"
-                    fallback: true
-                    buttonIcon: "splitscreen_vertical_add"
-                    text: Translation.tr("Keep split direction")
-                    description: Translation.tr("A split stays horizontal or vertical when windows are resized")
                 }
                 HyprSwitch {
                     option: "misc:focus_on_activate"

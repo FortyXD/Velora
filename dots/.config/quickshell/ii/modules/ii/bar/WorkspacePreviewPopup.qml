@@ -144,11 +144,6 @@ StyledPopup {
                             readonly property var windowData: HyprlandData.windowByAddress[`0x${modelData.HyprlandToplevel?.address}`]
                             readonly property var place: root.placement.rects[windowData?.address] ?? null
                             visible: place !== null
-                            // What can be shown, with a little headroom for the display scale: asking the
-                            // compositor for the window's own size costs about ten times the pixels.
-                            readonly property size captureLimit: Qt.size(
-                                Math.min(720, Math.max(48, Math.round((place?.width ?? 0) * 2))),
-                                Math.min(720, Math.max(48, Math.round((place?.height ?? 0) * 2))))
                             x: place?.x ?? 0
                             y: place?.y ?? 0
                             width: place?.width ?? 0
@@ -172,7 +167,7 @@ StyledPopup {
                                 anchors.fill: parent
                                 toplevel: windowItem.modelData
                                 preparing: root.preparing && windowItem.place !== null
-                                constraintSize: windowItem.captureLimit
+                                constraintSize: Qt.size(windowItem.width, windowItem.height)
                                 live: false // One frame on creation, then refreshed by the timer below
                             }
                             IconImage { // Which app it is, once windows are spread out and lose their places

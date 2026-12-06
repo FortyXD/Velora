@@ -15,6 +15,7 @@ bool takeCanvasGesture();
 void save();
 void queueSave();
 void changeMode(bool enabled);
+void configureCanvas(bool showMinimap, double zoomStepPercent);
 void installCanvas();
 void stopCanvas();
 void trackCanvas(PHLWINDOW window);

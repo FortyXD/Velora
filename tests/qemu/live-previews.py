@@ -22,7 +22,7 @@ async def main():
     version = json.loads(subprocess.check_output(['hyprctl', '-j', 'version']))
     assert version['version'] == '0.57.0', version
     clients = json.loads(subprocess.check_output(['hyprctl', '-j', 'clients']))
-    target = next(client for client in clients if 'Quick Look' in client['title'])
+    target = next(client for client in clients if client['class'] == 'org.velora.FilePreview')
     targets = clients[:2]
     assert target in targets
     events = []

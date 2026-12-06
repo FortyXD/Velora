@@ -128,10 +128,7 @@ class WorkspacePreviewFlickTests(unittest.TestCase):
         self.assertNotIn('firstWorkspace', popup)
         self.assertNotIn('lastWorkspace', popup)
         self.assertNotIn('firstWorkspace', workspaces)
-        self.assertIn('constraintSize: windowItem.captureLimit', popup)
-        limit = popup[popup.index('readonly property size captureLimit'):popup.index('readonly property size captureLimit') + 320]
-        self.assertIn('Math.min(720', limit)
-        self.assertIn('Math.max(48', limit)
+        self.assertIn('constraintSize: Qt.size(windowItem.width, windowItem.height)', popup)
         # Refreshing stays bounded: one frame per second, only for visible windows.
         self.assertIn('active: root.active || root.preparing', popup)
         self.assertIn('running: root.wanted && windowItem.visible && capture.hasContent && !PowerSaving.cutLivePreviews', popup)

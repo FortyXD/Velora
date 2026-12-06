@@ -5,7 +5,9 @@ QtObject {
     id: surface
     required property bool open
     required property bool tracking
-    property real progress: 0
+    property alias progress: animator.value
+    property real dragTarget: 0
+    property alias frameWindow: animator.frameWindow
     readonly property bool presenting: open || tracking || progress > 0
     property point hiddenDirection: Qt.point(0, 1)
     property real hiddenScale: 0.96
@@ -15,6 +17,7 @@ QtObject {
 
     function take(direction, opening) {
         motion.stop();
+        dragTarget = progress;
         const dx = direction === "left" ? -1 : direction === "right" ? 1 : 0;
         const dy = direction === "up" ? -1 : direction === "down" ? 1 : 0;
         // Catch the current frame. Movement toward its hidden edge closes it, away opens it.
@@ -31,24 +34,22 @@ QtObject {
         return opening;
     }
 
+    // Animate from the current finger position to the committed open or closed endpoint after
+    // tracking ends.
     function settle() {
         motion.stop();
         const end = open ? 1 : 0;
         const distance = Math.abs(end - progress);
-        const duration = Appearance.scaledDuration(260 * Math.sqrt(distance));
-        if (duration === 0 || distance < 0.001) {
-            progress = end;
-            return;
-        }
-        motion.from = progress;
-        motion.to = end;
-        motion.duration = duration;
-        motion.start();
+        motion.moveTo(end, distance < 0.001 ? 0 : Appearance.scaledDuration(260 * Math.sqrt(distance)), false);
     }
 
-    readonly property NumberAnimation motion: NumberAnimation {
-        target: surface
-        property: "progress"
-        easing.type: Easing.OutCubic
+    function drag(delta) {
+        const target = Math.max(0, Math.min(1, dragTarget + delta));
+        if (target === dragTarget) return;
+        dragTarget = target;
+        // Fill the interval between touch samples, without predicting past the fingers.
+        motion.follow(target, Appearance.animationSpeed > 0);
     }
+
+    readonly property FrameMotion motion: FrameMotion { id: animator }
 }

@@ -98,6 +98,8 @@ Singleton {
         moving = surface;
     }
 
+    // Consume phased events from hyprland/gestures.lua. Only the active gesture may update or
+    // commit its surface.
     function handle(action, phase, progress, direction) {
         if (!["overview", "library", "desktop"].includes(action)) return;
         if (phase === "begin") {
@@ -114,7 +116,7 @@ Singleton {
         const surface = moving;
         if (surface) {
             const delta = (amount - lastAmount) * (opening ? 1 : -1);
-            surface.progress = Math.max(0, Math.min(1, surface.progress + delta));
+            surface.drag(delta);
         } else {
             hintProgress = amount;
         }
@@ -122,7 +124,6 @@ Singleton {
         if (phase !== "end") return;
 
         activeAction = "";
-        moving = null;
         if (!surface) {
             hintDone = amount >= hintAt;
             if (hintDone) {
@@ -135,13 +136,14 @@ Singleton {
         }
 
         const threshold = action === "library" ? (surface === overview ? 0.15 : 0.3) : 0.25;
-        const reachedEnd = amount > 0 && surface.progress === (opening ? 1 : 0);
+        const reachedEnd = amount > 0 && surface.dragTarget === (opening ? 1 : 0);
         if ((amount >= threshold || reachedEnd) && surface.open !== opening) {
             if (surface === overview) GlobalStates.overviewOpen = opening;
             else GlobalStates.appLibraryOpen = opening;
         } else {
             surface.settle();
         }
+        moving = null;
     }
 
     Timer {

@@ -41,8 +41,8 @@ local function emit(action, phase, progress, direction)
     hl.dispatch(hl.dsp.event(direction and (message .. ":" .. direction) or message))
 end
 
--- How far along the gesture is, 0 at its start and 1 a comfortable swipe or pinch later
-local SWIPE = 320
+-- Convert touch deltas into normalized progress for the shell. TouchpadGestures.qml consumes the
+-- begin, update and terminal events.
 local function live(action, binding)
     local direction, progress, lastScale
     return {
@@ -68,14 +68,19 @@ local function live(action, binding)
                 lastScale = event.scale
             else
                 local dx, dy = event.delta.x, event.delta.y
+                -- A short four-finger swipe should bring up the overview even on a small touchpad.
+                local distance = action == "overview" and direction == "up" and 160 or 320
                 step = ((direction == "up" and -dy) or (direction == "down" and dy)
-                    or (direction == "left" and -dx) or dx) / SWIPE
+                    or (direction == "left" and -dx) or dx) / distance
             end
             progress = math.max(0, math.min(1, progress + step))
             emit(action, "update", progress)
         end,
         finish = function(event)
-            emit(action, event.cancelled and "cancel" or "end", progress)
+            -- Lifting the four fingers at slightly different times can cancel a completed swipe.
+            -- Let the overview use the final travel and its usual release threshold in that case.
+            local overviewSwipe = action == "overview" and direction == "up"
+            emit(action, event.cancelled and not overviewSwipe and "cancel" or "end", progress)
         end,
     }
 end
@@ -206,6 +211,8 @@ function M.effective()
     return list
 end
 
+-- Register each effective gesture and publish its result to the Settings manifest, including
+-- compositor errors for individual bindings.
 function M.setup()
     local list = M.effective()
     for _, gesture in ipairs(list) do

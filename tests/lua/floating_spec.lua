@@ -33,6 +33,7 @@ local function dispatcher(kind)
 end
 
 hl = {
+    version = function() return "0.57.2" end,
     config = function(config) bind_options = config.binds end,
     window_rule = function(rule) rules[#rules + 1] = rule end,
     on = function(event, fn) handlers[event] = fn end,
@@ -73,12 +74,10 @@ hl = {
 }
 os.getenv = (function(get)
     return function(name)
-        if name == "XDG_STATE_HOME" then return state_dir end
+        if name == "XDG_STATE_HOME" or name == "XDG_DATA_HOME" then return state_dir end
         return get(name)
     end
 end)(os.getenv)
-
-local free = require("hyprland.modes.floating")
 
 local failures = 0
 local function check(name, condition, detail)
@@ -92,6 +91,15 @@ end
 local function geometry(w)
     return string.format("%d,%d %dx%d", w.at.x, w.at.y, w.size.x, w.size.y)
 end
+
+local window_mode = require("hyprland.window_mode")
+for _, mode in ipairs({"tiling", "floating"}) do
+    window_mode.current = function() return mode end
+    bind_options = {}
+    window_mode.load()
+    check(mode .. " drags keep the grab point", bind_options.drag_center_window == false)
+end
+local free = require("hyprland.modes.floating")
 
 do
     local code = window("0xc", "com.microsoft.VSCode", 50, 60, 700, 480)
@@ -108,7 +116,6 @@ do
 end
 
 check("every window floats", rules[1].float == true and rules[1].match.class == ".*")
-check("restoring by drag preserves the title grab point", bind_options.drag_center_window == false)
 
 -- Work area: x 10..1990, y 50..1190 (bar 40 on top, gaps 10): 1980 x 1140
 local editor = window("0x1", "editor", 300, 300, 800, 600)
@@ -149,6 +156,16 @@ if file then file:close() end
 local reopened = window("0x3", "terminal", 700, 400, 600, 400)
 handlers["window.open"](reopened)
 check("its next window opens there", geometry(reopened) == "100,100 600x400", geometry(reopened))
+
+package.loaded["custom.shell_settings"] = {free_remember_geometry = false}
+handlers["window.close"](reopened)
+reopened.at = {x = 30, y = 40}
+handlers["window.open"](reopened)
+check("turning off remembered geometry centers the window", geometry(reopened) == "700,420 600x400")
+handlers["window.close"](reopened)
+local stored = assert(loadfile(state_dir .. "/velora/window-geometry.lua"))().terminal
+check("turning off remembered geometry preserves the saved position", stored[1].x == 100 and stored[1].y == 100)
+package.loaded["custom.shell_settings"] = true -- Legacy generated file with no returned options.
 
 -- A new app opens centered; a second window in the same spot steps aside
 local first = window("0x4", "files", 0, 0, 1000, 600)
@@ -246,6 +263,18 @@ check("edge drag uses the target monitor's logical left half", geometry(active) 
 check("dropping unmaps the preview and stops sampling", previews()[5] == "" and not timer.enabled)
 free.unsnap(active)
 check("restore recovers the pre-drag position", geometry(active) == "-850,310 600x400", geometry(active))
+package.loaded["custom.shell_settings"] = {free_edge_snap = false}
+pointer = {x=-600, y=460}
+free.press()
+check("no edge preview is sampled when drag snapping is off", not timer.enabled)
+pointer, active.at = {x=-1279,y=480}, {x=-1260,y=310}
+free.release()
+check("dragging to the edge keeps the free size", geometry(active) == "-1260,310 600x400")
+free.snap("right")
+check("keyboard snapping still works", geometry(active) == "-635,150 625x660")
+free.unsnap(active)
+active.at = {x=-850, y=310}
+package.loaded["custom.shell_settings"] = nil
 pointer = {x=-600, y=460}
 free.press()
 pointer, active.at = {x=-640,y=101}, {x=-891,y=151}

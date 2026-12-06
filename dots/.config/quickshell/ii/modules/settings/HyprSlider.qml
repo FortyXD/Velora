@@ -14,6 +14,8 @@ ConfigSlider {
 
     enabled: HyprlandSettings.ready
     usePercentTooltip: false
+    stepSize: root.integer ? 1 : 0
+    tooltipContent: root.valueText
     defaultValue: root.fallback
     value: HyprlandSettings.get(root.option, root.fallback)
     valueText: root.integer ? `${Math.round(root.value)}` : root.value.toFixed(root.decimals)

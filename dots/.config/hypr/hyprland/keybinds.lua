@@ -12,7 +12,11 @@ hl.define_submap("global", function()
         keymap.interrupt_modifiers()
     end
     local function super_aware_bind(modifiers, key, dispatcher, options)
-        if not require("hyprland.modifier_taps").kind(key) then
+        -- Native mouse dispatchers pass the press through when there is no window under the
+        -- pointer. Preserve that result for desktop widgets. The mouse observer below already
+        -- interrupts modifier taps.
+        local native_mouse = options and options.mouse and type(key) == "string" and key:match("^mouse:%d+$")
+        if not native_mouse and not require("hyprland.modifier_taps").kind(key) then
             local original_dispatcher = dispatcher
             dispatcher = function(...)
                 keymap.interrupt_modifiers()
@@ -53,6 +57,9 @@ hl.define_submap("global", function()
     for _, key in ipairs({ "mouse:272", "mouse:273", "mouse:274", "mouse:275", "mouse:276", "mouse:277", "mouse_up", "mouse_down" }) do
         h.bind("", key, interrupt_search_release, { ignore_mods = true, transparent = true, non_consuming = true })
     end
+    -- A lower layer can own a pointer drag while another surface still owns the keyboard.
+    h.bind("", "Escape", hl.dsp.global("quickshell:desktopWidgetDragCancel"),
+        { ignore_mods = true, transparent = true, non_consuming = true })
 
     bind("", "Super_L", hl.dsp.global("quickshell:workspaceNumber"), {
         ignore_mods = true,
@@ -282,7 +289,9 @@ hl.define_submap("global", function()
     bind("Super", "C", exec(default_app .. "code"), { id = "app.code", description = "Code editor" })
     bind("Super", "X", exec(default_app .. "text"), { id = "app.text", description = "Text editor" })
     bind("Super", "T", exec([=[Telegram]=]), { id = "app.telegram", description = "Telegram" })
-    bind("Super", "H", exec([=[hiddify]=]), { id = "app.vpn", description = "Hiddify VPN" })
+    bind("Super", "H", exec([=[QS_SETTINGS_PAGE=connections QS_SETTINGS_SECTION= QS_SETTINGS_SEARCH= qs -p "${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/$qsConfig/settings.qml"]=]), {
+        id = "app.vpn", description = "Network & VPN",
+    })
     bind("Super+Shift", "W", exec([=[libreoffice]=]), { id = "app.office", description = "LibreOffice" })
     bind("Ctrl+Super", "V", exec("$volumeMixer"), { id = "app.volume_mixer", description = "Volume mixer" })
     bind("Ctrl+Shift", "Escape", exec("$taskManager"), { id = "app.task_manager", description = "Task manager" })
@@ -334,7 +343,7 @@ hl.define_submap("global", function()
         locked = true,
         description = "Sleep",
     })
-    bind("Ctrl+Shift+Alt+Super", "Delete", exec([=[systemctl poweroff || loginctl poweroff]=]), {
+    bind("Ctrl+Shift+Alt+Super", "Delete", exec([=[systemctl --check-inhibitors=yes poweroff]=]), {
         id = "session.shutdown",
         description = "Shut down",
     })

@@ -1,7 +1,8 @@
--- Internal laptop display.
+-- At the panel's highest resolution, use its fastest supported refresh rate.
+-- Saved choices in Displays take precedence.
 hl.monitor({
     output = "eDP-1",
-    mode = "2880x1800@60",
+    mode = "highres",
     position = "0x0",
     scale = 1.5,
 })

@@ -7,12 +7,22 @@ TestCase {
     readonly property var overview: TouchpadGestures.overview
     readonly property var library: TouchpadGestures.library
 
+    QtObject {
+        id: output
+        property bool visible: true
+        property int requests: 0
+        signal frameSwapped()
+        function update() { requests++; }
+    }
+
     function send(action, phase, amount, direction = "") {
         Hyprland.rawEvent({ name: "custom", data: ["gesture", action, phase, amount, direction].join(":") });
     }
 
     function init() {
         Appearance.animate = false;
+        overview.frameWindow = null;
+        output.requests = 0;
         TouchpadGestures.cancelGesture();
         GlobalStates.overviewOpen = false;
         GlobalStates.appLibraryOpen = false;
@@ -21,6 +31,28 @@ TestCase {
         FreeWindows.calls = 0;
         Hyprland.commands = [];
         Appearance.animate = true;
+    }
+
+    function test_presented_frames_drive_motion_and_release_uses_finger_position() {
+        overview.frameWindow = output;
+        GlobalStates.overviewOpen = true;
+        verify(output.requests > 0);
+        wait(30);
+        compare(overview.progress, 0);
+        output.frameSwapped();
+        verify(overview.progress > 0 && overview.progress < 1);
+        // A suspended output must still finish navigation.
+        tryCompare(overview, "progress", 1);
+        Appearance.animate = false;
+        GlobalStates.overviewOpen = false;
+        Appearance.animate = true;
+        send("overview", "begin", 0, "up");
+        send("overview", "update", 0.25);
+        compare(overview.progress, 0);
+        compare(overview.dragTarget, 0.25);
+        send("overview", "end", 0.25);
+        verify(GlobalStates.overviewOpen);
+        tryCompare(overview, "progress", 1);
     }
 
     function test_overview_tracks_holds_and_reverses() {
@@ -40,7 +72,7 @@ TestCase {
         verify(!overview.presenting);
 
         send("overview", "begin", 0, "up");
-        send("overview", "end", 0.42);
+        send("overview", "end", 0.25);
         verify(GlobalStates.overviewOpen);
         tryCompare(overview, "progress", 1);
         send("library", "begin", 0, "down");

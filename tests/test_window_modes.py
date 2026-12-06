@@ -44,6 +44,32 @@ class WindowModeTests(unittest.TestCase):
             (custom / 'shell_settings.json').write_text(json.dumps({'shell:windowMode': 'tiling'}))
             self.assertEqual(self.lua(env={'XDG_CONFIG_HOME': config}, code=probe).stdout.strip(), 'tiling')
 
+    def test_only_the_matching_window_plugin_is_loaded(self):
+        probe = '''
+            hl = { version = function() return os.getenv("TEST_VERSION") end,
+                   config = function() end, on = function() end, plugin = { load = print } }
+            package.loaded["hyprland.window_actions"] = { setup = function() end }
+            package.loaded["hyprland.modes.floating"] = true
+            local mode = require("hyprland.window_mode")
+            mode.current = function() return "floating" end
+            mode.load()
+        '''
+        with tempfile.TemporaryDirectory() as data:
+            root = Path(data) / 'velora/hypr'
+            root.mkdir(parents=True)
+            legacy = root / 'libvelora-windows.so'
+            legacy.touch()
+            for version, expected in [('0.57.0', str(legacy)), ('0.57.2', '')]:
+                result = self.lua(code=probe, env={'XDG_DATA_HOME': data, 'TEST_VERSION': version})
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), expected)
+            matching = root / '0.57.2' / legacy.name
+            matching.parent.mkdir()
+            matching.touch()
+            result = self.lua(code=probe, env={'XDG_DATA_HOME': data, 'TEST_VERSION': '0.57.2'})
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), str(matching))
+
 
 @unittest.skipUnless(qml.QT_TEST_RUNNER, 'Qt 6 Quick Test is not installed')
 class GestureMotionTests(unittest.TestCase):
@@ -63,12 +89,15 @@ class GestureMotionTests(unittest.TestCase):
             root = Path(directory)
             qml.write_common(root)
             qml.write_singletons(root, {
-                'Appearance': 'property bool animate: true; function scaledDuration(ms) { return animate ? Math.round(ms) : 0; }',
+                'Appearance': 'property bool animate: true; readonly property real animationSpeed: animate ? 1 : 0; '
+                              'function scaledDuration(ms) { return animate ? Math.round(ms) : 0; }',
                 'Hyprland': 'signal rawEvent(var event); signal focusedWorkspaceChanged(); '
                             'property var commands: []; function dispatch(command) { commands = commands.concat([command]); }',
                 'GlobalStates': 'property bool overviewOpen: false; property bool appLibraryOpen: false',
                 'FreeWindows': 'property int calls: 0; function showDesktop() { calls++; }',
             })
+            shutil.copyfile(PROJECT / 'tests/qml/ElapsedTimer.qml', root / 'ElapsedTimer.qml')
+            (root / 'FrameMotion.qml').write_text(qml.production('modules/common/FrameMotion.qml'))
             (root / 'GestureReveal.qml').write_text(qml.production('services/GestureReveal.qml'))
             (root / 'TouchpadGestures.qml').write_text(qml.production('services/TouchpadGestures.qml'))
             with (root / 'qmldir').open('a') as stream:
@@ -78,6 +107,33 @@ class GestureMotionTests(unittest.TestCase):
 
 @unittest.skipUnless(pages.QS and pages.CARGO and pages.DBUS, 'needs the isolated Quickshell runtime')
 class DesktopChooserTests(unittest.TestCase):
+    def test_settings_follow_the_selected_window_behavior(self):
+        pages.SettingsPagesTests.setUpClass()
+        driver = (PROJECT / 'tests/qml/WindowSettingsFixture.qml').read_text()
+        hyprctl = """case "$1" in
+repl) if test -e "$XDG_RUNTIME_DIR/without-window-plugin"; then echo false false false
+      elif grep -Eq '"shell:windowMode"[[:space:]]*:[[:space:]]*"canvas"' "$XDG_CONFIG_HOME/hypr/custom/shell_settings.json"; then echo true true true
+      else echo true true false; fi ;;
+--batch) python3 - "$2" <<'PY'
+import json, os, sys
+from pathlib import Path
+path = Path(os.environ['XDG_CONFIG_HOME']) / 'hypr/custom/shell_settings.json'
+values = json.loads(path.read_text()) if path.exists() else {}
+for request in sys.argv[1].split(';'):
+    key = request.removeprefix('j/getoption ')
+    if key in values:
+        value = values[key]
+        kind = {str: 'str', bool: 'bool', int: 'int', float: 'float'}[type(value)]
+        print(json.dumps({'option': key, kind: value}))
+PY
+esac"""
+        output = pages.SettingsPagesTests().run_driver(driver, tool_stubs={
+            'hyprctl': hyprctl,
+            'qs': 'shift 2\nexec /usr/bin/qs -p "$XDG_RUNTIME_DIR/../shell/shell.qml" "$@"',
+        })
+        self.assertIn('DRIVER_PASS', output, output[-6000:])
+        self.assertNotRegex(output, r'CHECK_FAIL|TypeError|ReferenceError|Binding loop|Cannot assign|Unable to assign')
+
     def test_windows_and_desktop_destinations(self):
         pages.SettingsPagesTests.setUpClass()
         driver = (PROJECT / 'tests/qml/TaskViewChooserFixture.qml').read_text()

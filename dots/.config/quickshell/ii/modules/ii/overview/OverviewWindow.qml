@@ -106,7 +106,11 @@ Item { // Window
         showFallbackIcon: false
         anchors.fill: parent
         toplevel: root.toplevel ?? null
-        live: !PowerSaving.cutLivePreviews
+        // The reveal moves one still frame per window. Resume live video when it settles.
+        cacheOnly: WindowPreviews.preload && !root.animateGeometry
+        live: root.animateGeometry && !PowerSaving.cutLivePreviews
+        constraintSize: Qt.size(Math.max(1, Math.ceil(root.targetWindowWidth || 0)),
+                                Math.max(1, Math.ceil(root.targetWindowHeight || 0)))
 
         // Color overlay for interactions
         Rectangle {

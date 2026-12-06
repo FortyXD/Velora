@@ -17,12 +17,32 @@ Singleton {
     readonly property bool enabled: HyprlandSettings.windowMode !== "tiling"
 
     property bool nativeAvailable: false
+    property bool nativeChecked: false
+    property bool canvasOptionsAvailable: false
+    property bool canvasActive: false
+    readonly property string canvasNavigationHint: [
+        Translation.tr("Hold Super (the Windows key) to navigate."),
+        Translation.tr("With a mouse, press the scroll wheel and drag to move around. Turn the wheel to zoom."),
+        Translation.tr("On a touchpad, slide two fingers to move around. Pinch to zoom.")
+    ].join("\n")
+    readonly property string canvasStatusHint: !nativeChecked ? "" : nativeAvailable ? canvasNavigationHint
+        : Translation.tr("Free windows is active. Infinite canvas needs the Velora Windows plugin for this version of Hyprland.")
     function checkNative() {
         if (enabled) probeDelay.restart();
-        else nativeAvailable = false;
+        else {
+            nativeAvailable = false;
+            canvasOptionsAvailable = false;
+            canvasActive = false;
+        }
     }
     Component.onCompleted: checkNative()
-    onEnabledChanged: checkNative()
+    Connections {
+        target: HyprlandSettings
+        function onWindowModeChanged() {
+            root.nativeChecked = false;
+            root.checkNative();
+        }
+    }
     Timer {
         id: probeDelay
         interval: 180
@@ -30,9 +50,17 @@ Singleton {
     }
     Process {
         id: probe
-        command: ["hyprctl", "repl", "return hl.plugin.velora ~= nil"]
+        command: ["hyprctl", "repl", "local v = hl.plugin.velora\n"
+            + "if not v then return false, false, false end\n"
+            + "return v.mode ~= nil, v.canvas_options ~= nil, v.active and v.active() or false"]
         stdout: StdioCollector {
-            onStreamFinished: root.nativeAvailable = root.enabled && text.trim() === "true"
+            onStreamFinished: {
+                const [native, options, active] = text.trim().split(/\s+/);
+                root.nativeAvailable = root.enabled && native === "true";
+                root.canvasOptionsAvailable = root.nativeAvailable && options === "true";
+                root.canvasActive = HyprlandSettings.windowMode === "canvas" && root.nativeAvailable && active === "true";
+                root.nativeChecked = root.enabled;
+            }
         }
     }
     Connections {

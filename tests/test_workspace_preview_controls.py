@@ -84,10 +84,10 @@ class WorkspacePreviewControlsTests(unittest.TestCase):
                 if (ws.flickSpeed !== 425 || ws.hidePreviewOnFlick !== false || Config.options.screenRecord.audio !== "silent") Qt.exit(2);
                 '''
                 if not second:
-                    body += '''if (!ws.showPreviews || ws.hidePreviewOnLeave) Qt.exit(3);
-                    ws.showPreviews = false; ws.hidePreviewOnLeave = true;'''
+                    body += '''if (!ws.showPreviews || ws.hidePreviewOnLeave || !Config.options.resources.keepWindowPreviews) Qt.exit(3);
+                    ws.showPreviews = false; ws.hidePreviewOnLeave = true; Config.options.resources.keepWindowPreviews = false;'''
                 else:
-                    body += 'if (ws.showPreviews || !ws.hidePreviewOnLeave) Qt.exit(4);'
+                    body += 'if (ws.showPreviews || !ws.hidePreviewOnLeave || Config.options.resources.keepWindowPreviews) Qt.exit(4);'
                 write(root, 'shell.qml', '''import QtQuick
 import Quickshell
 import qs.modules.common

@@ -5,9 +5,11 @@
 #include <hyprland/src/desktop/state/ViewHitTester.hpp>
 #include <hyprland/src/desktop/view/window/WindowPresentation.hpp>
 #include <hyprland/src/desktop/view/WLSurface.hpp>
+#include <hyprland/src/desktop/view/LayerSurface.hpp>
 #include <hyprland/src/desktop/view/Popup.hpp>
 #include <hyprland/src/desktop/view/Subsurface.hpp>
 #include <hyprland/src/protocols/core/Compositor.hpp>
+#include <hyprland/src/protocols/core/DataDevice.hpp>
 #include <hyprland/src/protocols/core/Subcompositor.hpp>
 #include <hyprland/src/protocols/InputCapture.hpp>
 #include <hyprland/src/config/shared/actions/ConfigActions.hpp>
@@ -40,6 +42,8 @@ bool canvas = false;
 namespace {
 constexpr auto goal = IGeometric::GEOMETRIC_GOAL, current = IGeometric::GEOMETRIC_CURRENT;
 constexpr double minZoom = 1. / 65536, maxZoom = 4.;
+bool showMinimap = true;
+double wheelZoomFactor = 1.16;
 uint64_t sceneVersion = 1;
 struct Camera {
     Vector2D origin;
@@ -127,6 +131,8 @@ struct Projection {
     CBox box;
     double scale;
 };
+// Convert a window's persistent world rectangle into compositor coordinates for this camera.
+// Drawing and hit testing must use the same projection.
 Projection project(Window &r, PHLWINDOW w, PHLMONITOR m) {
     if (localMax(w, m))
         return {w->geometricBox(current), 1.};
@@ -151,6 +157,8 @@ bool visible(Window &r, PHLWINDOW w, PHLMONITOR m) {
     expanded.h = bounds.h * projected.scale;
     return overlaps(expanded, {m->m_position, m->m_size});
 }
+// Cache the visible stacking order for each camera until a scene change invalidates it. A locally
+// maximized window is drawn last.
 const std::vector<PHLWINDOWREF> &visibleStack(PHLMONITOR m) {
     auto &c = camera(m);
     if (c.version == sceneVersion)
@@ -189,10 +197,14 @@ void changed(PHLMONITOR m) {
     auto &c = camera(m);
     settings["cameras"][key(m, m->m_activeWorkspace)] = coordinates({c.origin.x, c.origin.y, c.zoom});
     queueSave();
-    c.showMapUntil = Time::steadyNow() + std::chrono::milliseconds(1100);
-    mapTimer->updateTimeout(std::chrono::milliseconds(1110));
+    if (showMinimap) {
+        c.showMapUntil = Time::steadyNow() + std::chrono::milliseconds(1100);
+        mapTimer->updateTimeout(std::chrono::milliseconds(1110));
+    }
     g_pHyprRenderer->damageMonitor(m);
 }
+// Move the camera origin with the zoom so the world point beneath the anchor stays under the
+// pointer.
 void zoom(PHLMONITOR m, double target, Vector2D anchor) {
     if (!std::isfinite(target) || target <= 0.)
         return;
@@ -398,9 +410,11 @@ struct Hit {
     PHLWINDOW w;
     Vector2D native, local;
     SP<CWLSurfaceResource> surface;
+    bool desktop = false;
 };
 PHLWINDOWREF pressedWindow;
 WP<CWLSurfaceResource> pressedSurface;
+Vector2D desktopOrigin;
 std::set<uint32_t> buttons, decorationButtons;
 bool usedSuperGesture = false;
 double pinchStart = 0;
@@ -412,6 +426,14 @@ bool route(PHLMONITOR m, Vector2D p) {
     if (!canvas || !validMonitor(m) || m->m_activeSpecialWorkspace ||
         (PROTO::inputCapture && PROTO::inputCapture->isCaptured()) || g_pInputManager->pointerConstraints().locked())
         return false;
+    // Both a file manager dragging files and the shell dragging a widget hand the pointer
+    // to Wayland DnD. Hyprland must deliver its motion and release to the destination.
+    if (PROTO::data && PROTO::data->dndActive()) {
+        pressedWindow.reset();
+        pressedSurface.reset();
+        buttons.clear();
+        return false;
+    }
     if (!buttons.empty() || interaction.drag != Drag::None)
         return true;
     Vector2D local;
@@ -471,13 +493,22 @@ Hit hitWindow(PHLMONITOR m, Vector2D point) {
     return {};
 }
 Hit pointer(PHLMONITOR m, Vector2D p, uint32_t time, bool motion = true) {
-    auto h = hitWindow(m, p);
+    Hit h;
+    if (!buttons.empty() && !pressedWindow && pressedSurface) {
+        h.surface = pressedSurface.lock();
+        h.local = p - desktopOrigin;
+        h.desktop = true;
+    } else {
+        h = hitWindow(m, p);
+    }
     if (!h.w && buttons.empty()) {
         PHLLS layer;
         for (int i : {1, 0}) {
             h.surface = viewState()->hitTest().layerSurfaceAt(p, &m->m_layerSurfaceLayers[i], &h.local, &layer);
-            if (h.surface)
+            if (h.surface) {
+                h.desktop = layer && layer->m_namespace == "quickshell:background";
                 break;
+            }
         }
     }
     if (auto grab = g_pSeatManager->m_seatGrab; grab && grab->m_pointer && !grab->accepts(h.surface))
@@ -620,7 +651,15 @@ void button(IPointer::SButtonEvent e, Event::SCallbackInfo &info) {
                 return;
             }
         }
-        if (h.surface && h.w) {
+        if (h.desktop && meta() && e.button == BTN_LEFT) {
+            // Keep the initiating desktop surface for motion/release when this drag crosses a
+            // projected window. The desktop decides whether a widget is under the pointer.
+            usedSuperGesture = true;
+            desktopOrigin = p - h.local;
+            pressedWindow.reset();
+            pressedSurface = h.surface;
+            buttons.insert(e.button);
+        } else if (h.surface && h.w) {
             pressedWindow = h.w;
             pressedSurface = h.surface;
             buttons.insert(e.button);
@@ -671,10 +710,21 @@ void axis(IPointer::SAxisEvent e, Event::SCallbackInfo &info) {
             c.origin.y += e.delta / c.zoom;
         changed(m);
     } else if (e.delta != 0)
-        zoom(m, c.zoom * std::pow(1.16, -std::copysign(1., e.delta)), p);
+        zoom(m, c.zoom * std::pow(wheelZoomFactor, -std::copysign(1., e.delta)), p);
     info.cancelled = true;
 }
 } // namespace
+
+void configureCanvas(bool minimap, double zoomStepPercent) {
+    wheelZoomFactor = 1. + (std::isfinite(zoomStepPercent) ? std::clamp(zoomStepPercent, 1., 100.) : 16.) / 100.;
+    if (showMinimap && !minimap) {
+        for (auto &[_, c] : cameras)
+            c.showMapUntil = {};
+        mapTimer->updateTimeout(std::nullopt);
+        damageAll();
+    }
+    showMinimap = minimap;
+}
 
 bool takeCanvasGesture() {
     return std::exchange(usedSuperGesture, false);

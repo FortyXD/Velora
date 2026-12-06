@@ -32,7 +32,15 @@ Singleton {
     readonly property list<string> options: [
         "general:layout", "general:gaps_in", "general:gaps_out", "general:gaps_workspaces",
         "general:border_size", "general:resize_on_border", "general:snap:enabled",
-        "dwindle:preserve_split", "dwindle:smart_split",
+        "general:snap:window_gap", "general:snap:monitor_gap", "general:snap:respect_gaps", "general:snap:border_overlap",
+        "dwindle:preserve_split", "dwindle:smart_split", "dwindle:smart_resizing", "dwindle:force_split",
+        "dwindle:default_split_ratio", "dwindle:split_bias", "dwindle:split_width_multiplier",
+        "dwindle:use_active_for_splits", "dwindle:precise_mouse_move", "dwindle:permanent_direction_override",
+        "dwindle:special_scale_factor",
+        "master:orientation", "master:mfact", "master:new_status", "master:new_on_active", "master:new_on_top",
+        "master:allow_small_split", "master:always_keep_position", "master:drop_at_cursor", "master:smart_resizing",
+        "master:focus_master_on_close", "master:slave_count_for_center_master", "master:center_master_fallback",
+        "master:center_ignores_reserved", "master:special_scale_factor",
         "decoration:rounding", "decoration:rounding_power",
         "decoration:active_opacity", "decoration:inactive_opacity",
         "decoration:dim_inactive", "decoration:dim_strength",
@@ -60,7 +68,7 @@ Singleton {
     property bool applying: applyTimer.running || reloadProc.running || liveProc.running
 
     function get(key, fallback) {
-        const value = root.values[key];
+        const value = key.startsWith("shell:") ? root.overrides[key] : (root.values[key] ?? root.overrides[key]);
         return value === undefined ? fallback : value;
     }
 
@@ -92,16 +100,36 @@ Singleton {
     readonly property list<string> animationProfiles: ["material", "fast", "smooth", "minimal"]
     readonly property string animationProfile: root.overrides["shell:animationProfile"] ?? "material"
 
-    // "floating": free windows, as on Windows and macOS; "tiling" otherwise (hyprland/window_mode.lua)
+    // The shell mode selects free windows or the canvas. Tiling uses Hyprland's layout.
     readonly property string windowMode: ["floating", "canvas"].includes(root.overrides["shell:windowMode"]) ? root.overrides["shell:windowMode"] : "tiling"
+    readonly property string windowBehavior: root.windowMode === "tiling" ? root.get("general:layout", "dwindle") : root.windowMode
+    property string pendingWindowBehavior: ""
     // Windows rearrange under a picture of the screen, which gives way once Hyprland has reloaded
-    function setWindowMode(mode) {
-        if (mode === root.windowMode) return;
+    function setWindowMode(behavior) {
+        const next = ["dwindle", "master", "floating", "canvas"].includes(behavior) ? behavior : "tiling";
+        if (root.pendingWindowBehavior) {
+            root.pendingWindowBehavior = next;
+            return;
+        }
+        if (next === root.windowBehavior || next === root.windowMode) return;
+        root.pendingWindowBehavior = next;
         ThemeTransition.run(token => {
+            const selection = root.pendingWindowBehavior;
+            root.pendingWindowBehavior = "";
+            if (selection === root.windowBehavior || selection === root.windowMode) {
+                ThemeTransition.release(token);
+                return;
+            }
+            ThemeTransition.release(root.windowModeToken);
             root.windowModeToken = token;
+            if (selection === "floating" || selection === "canvas") {
+                root.setMany({ "shell:windowMode": selection });
+            } else {
+                if (selection !== "tiling") root.set("general:layout", selection);
+                root.reset(["shell:windowMode"]);
+            }
             root.quickApply = true;
-            if (mode === "floating" || mode === "canvas") root.setMany({ "shell:windowMode": mode });
-            else root.reset(["shell:windowMode"]);
+            applyTimer.restart();
         }, true);
     }
     property int windowModeToken: 0
@@ -112,7 +140,7 @@ Singleton {
 
     function set(key, value) {
         root.syncFromFile();
-        if (root.values[key] === value && root.isOverridden(key)) return;
+        if (root.get(key) === value && root.overrides[key] === value) return;
         let newValues = Object.assign({}, root.values);
         newValues[key] = value;
         root.values = newValues;
@@ -191,7 +219,9 @@ Singleton {
 
     function luaValue(value) {
         if (typeof value === "boolean") return value ? "true" : "false";
-        if (typeof value === "number") return Number.isInteger(value) ? value.toString() : value.toFixed(3);
+        // Hyprland checks the Lua double against single-precision bounds before storing it.
+        // For example, its minimum split ratio is the float representation of 0.1.
+        if (typeof value === "number") return String(Number.isInteger(value) ? value : Math.fround(value));
         return `"${String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"')
             .replace(/[\x00-\x1f\x7f]/g, character => "\\" + character.charCodeAt(0).toString().padStart(3, "0"))}"`;
     }
@@ -240,12 +270,20 @@ Singleton {
         const profile = root.overrides["shell:animationProfile"];
         const profileLines = root.animationProfiles.includes(profile) && profile !== "material"
             ? ["", `pcall(require, "hyprland.animations.${profile}")`] : [];
+        // The window modes read these after custom.shell_settings has loaded.
+        const windowLines = [];
+        for (const name of ["free_remember_geometry", "free_edge_snap", "canvas_show_minimap", "canvas_zoom_step"]) {
+            const value = root.overrides["shell:windows:" + name];
+            if (typeof value === "boolean" || Number.isFinite(value))
+                windowLines.push(`    ${name} = ${root.luaValue(value)},`);
+        }
         return [
             "-- Generated by the Velora settings app. Edits here are overwritten;",
             "-- put manual changes in custom/general.lua instead.",
             "",
             ...(config.length > 0 ? [config] : []),
             ...profileLines,
+            ...(windowLines.length ? ["", "return {", ...windowLines, "}"] : []),
             ""
         ].join("\n");
     }
@@ -278,6 +316,8 @@ Singleton {
         id: jsonFile
         path: root.jsonPath
         blockLoading: true // Saved changes must be known before anything new is written
+        blockAllReads: true
+        blockWrites: true // The mode and its generated options must be on disk before reload
         watchChanges: true
         onFileChanged: if (!applyTimer.running) reload()
         onLoaded: if (!applyTimer.running) root.parseFile() // A late load must not undo pending changes
@@ -286,6 +326,7 @@ Singleton {
     FileView {
         id: luaFile
         path: root.luaPath
+        blockWrites: true
     }
 
     function readValues() {

@@ -9,6 +9,8 @@ TestCase {
     visible: true
     when: windowShown
     property var switcher: null
+    QtObject { id: leftScreen; property string name: "left" }
+    QtObject { id: rightScreen; property string name: "right" }
     Component { id: factory; WindowSwitcher {} }
     Component {
         id: previewFactory
@@ -50,6 +52,8 @@ TestCase {
     function selected() { return switcher.windows[switcher.index].address; }
     function init() {
         Hyprland.calls = [];
+        Quickshell.screens = [leftScreen, rightScreen];
+        Hyprland.focusedMonitor = Quickshell.screens[1];
         Hyprland.activeToplevel = { address: "a" };
         HyprlandData.windowList = [window("0xa", 0), window("0xb", 1), window("0xc", 2)];
         switcher = factory.createObject(this);
@@ -176,5 +180,29 @@ TestCase {
         compare(selected(), "0xa");
         switcher.step(1);
         compare(selected(), "0xa");
+    }
+    function test_both_monitors_open_together_and_share_one_keyboard() {
+        const views = findChild(switcher, "monitorViews");
+        const left = Quickshell.screens[0], right = Quickshell.screens[1];
+        compare(views.count, 0);
+        switcher.step(1);
+        compare(views.count, 2);
+        compare(views.objectAt(0).screen, left);
+        compare(views.objectAt(1).screen, right);
+        verify(views.objectAt(0).visible && views.objectAt(1).visible);
+        verify(!views.objectAt(0).keyboardFocus && views.objectAt(1).keyboardFocus);
+        Hyprland.focusedMonitor = left;
+        switcher.arrow(1);
+        compare(selected(), "0xc");
+        verify(views.objectAt(1).keyboardFocus);
+        Quickshell.screens = [left];
+        compare(views.count, 1);
+        verify(views.objectAt(0).keyboardFocus, "the remaining screen gets the keyboard after unplugging");
+        Quickshell.screens = [left, right];
+        compare(views.count, 2);
+        switcher.commit();
+        compare(Hyprland.calls.length, 1);
+        verify(!views.objectAt(0).keyboardFocus && !views.objectAt(1).keyboardFocus);
+        tryCompare(views, "count", 0);
     }
 }

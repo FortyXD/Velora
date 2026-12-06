@@ -134,7 +134,8 @@ PageScaffold {
                 StyledText {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    text: root.flow.choices.windows === "canvas" ? Translation.tr("Super + middle drag pans. Super + scroll zooms. Super + Home fits all windows. Super + End returns to 100%.")
+                    text: root.flow.choices.windows === "canvas"
+                        ? FreeWindows.canvasNavigationHint + "\n" + Translation.tr("By default, Super + Home shows all windows and Super + End resets zoom to 100%.")
                         : root.flow.choices.windows === "tiling"
                         ? Translation.tr("New windows share the screen without overlapping. Super+arrows move between them.")
                         : Translation.tr("Windows stay where you put them. Super+arrows snap them to halves of the screen.")

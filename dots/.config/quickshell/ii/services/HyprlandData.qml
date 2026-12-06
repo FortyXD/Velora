@@ -93,6 +93,8 @@ Singleton {
     readonly property var ignoredEvents: ["openlayer", "closelayer", "screencast", "screencastv2", "windowtitle", "activelayout", "submap", "bell"]
     property var dirty: ({})
 
+    // Coalesce compositor events into one refresh per affected data set before notifying UI
+    // consumers.
     function markDirty(kinds) {
         for (const kind of kinds) root.dirty[kind] = true;
         if (!refreshTimer.running) refreshTimer.start();
@@ -128,6 +130,9 @@ Singleton {
         function onRawEvent(event) {
             const name = event.name;
             if (root.ignoredEvents.includes(name)) return;
+            // Gesture progress and snap previews only move shell surfaces. Their consumers
+            // already have the payload; querying all five compositor snapshots stalls the swipe.
+            if (name === "custom" && (event.data.startsWith("gesture:") || event.data.startsWith("velora-snap-preview:"))) return;
             if (name === "windowtitlev2") root.patchWindowTitle(event.data);
             else if (root.clientEvents.includes(name)) root.markDirty(["clients", "workspaces"]); // Workspaces hold window counts
             else if (root.workspaceEvents.includes(name)) root.markDirty(["workspaces", "monitors"]);

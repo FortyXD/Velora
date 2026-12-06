@@ -50,6 +50,7 @@ void save() {
         unlink(temp.c_str());
 }
 
+// Coalesce window placement changes before writing windows.json during interactive movement.
 void queueSave() {
     if (saveTimer)
         saveTimer->updateTimeout(std::chrono::milliseconds(350));
@@ -162,6 +163,10 @@ static void init(HANDLE h) {
     };
     api("mode", [](lua_State *L) {
         changeMode(std::string_view(luaL_checkstring(L, 1)) == "canvas");
+        return 0;
+    });
+    api("canvas_options", [](lua_State *L) {
+        configureCanvas(lua_toboolean(L, 1), luaL_checknumber(L, 2));
         return 0;
     });
     api("take_gesture", [](lua_State *L) {

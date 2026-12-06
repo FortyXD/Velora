@@ -17,6 +17,7 @@ Scope {
 
     PanelWindow {
         id: panelWindow
+        Binding { target: TouchpadGestures.overview; property: "frameWindow"; value: panelWindow.contentItem.Window.window }
         property string searchingText: ""
         readonly property HyprlandMonitor monitor: Hyprland.monitorFor(panelWindow.screen)
         property bool monitorIsFocused: (Hyprland.focusedMonitor?.id == monitor?.id)
@@ -29,7 +30,8 @@ Scope {
 
         WlrLayershell.namespace: "quickshell:overview"
         WlrLayershell.layer: WlrLayer.Top
-        WlrLayershell.keyboardFocus: GlobalStates.overviewOpen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+        // GlobalFocusGrab gives the search field keyboard focus once the gesture commits.
+        WlrLayershell.keyboardFocus: GlobalStates.overviewOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
         color: "transparent"
 
         mask: Region {
@@ -112,7 +114,9 @@ Scope {
             Loader {
                 id: overviewLoader
                 anchors.horizontalCenter: parent.horizontalCenter
-                active: TouchpadGestures.overview.presenting && (Config?.options.overview.enable ?? true)
+                // Build the workspace tiles between gestures. Hidden thumbnails release their captures.
+                active: !!panelWindow.screen && (Config?.options.overview.enable ?? true)
+                asynchronous: true
                 sourceComponent: OverviewWidget {
                     screen: panelWindow.screen
                     visible: panelWindow.searchingText === "" && !Assistant.panelOpen

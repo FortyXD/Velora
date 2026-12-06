@@ -12,6 +12,8 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
 
+// Route Waffle workspace and task-view shortcuts into the shared shell state. Each monitor
+// renders its own chooser.
 Scope {
     id: overviewScope
     property bool dontAutoCancelSearch: false
@@ -26,6 +28,12 @@ Scope {
             active: TouchpadGestures.overview.presenting
             sourceComponent: PanelWindow {
                 id: root
+                Binding {
+                    when: root.monitorIsFocused
+                    target: TouchpadGestures.overview
+                    property: "frameWindow"
+                    value: root.contentItem.Window.window
+                }
                 property string searchingText: ""
                 readonly property HyprlandMonitor monitor: Hyprland.monitorFor(root.screen)
                 property bool monitorIsFocused: (Hyprland.focusedMonitor?.id == monitor?.id)

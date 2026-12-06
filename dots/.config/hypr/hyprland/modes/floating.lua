@@ -7,6 +7,7 @@
 -- wins; keybinds.lua binds the actions it returns. The shell calls the same actions through
 -- `hyprctl eval 'require("hyprland.modes.floating").snap("left")'` (snap layouts, the window menu).
 local actions = require("hyprland.window_actions")
+local window_mode = require("hyprland.window_mode")
 local M = {}
 
 -- Shared with tiled windows (gestures, the taskbar)
@@ -17,8 +18,6 @@ M.show_desktop = actions.show_desktop
 local TAG = "velora-free" -- Floated by this mode, so tiling can take them back
 
 hl.window_rule({ match = { class = ".*" }, float = true })
--- Keep the grab point on the title bar when a maximized window restores during a drag.
-hl.config({binds = {drag_center_window = false}})
 
 -- Last size and place of each app, as a Lua table file
 local state_dir = (os.getenv("XDG_STATE_HOME") or ((os.getenv("HOME") or "") .. "/.local/state")) .. "/velora"
@@ -102,6 +101,8 @@ local function announce(what)
     pcall(function() hl.dispatch(hl.dsp.event("velora:" .. what)) end)
 end
 
+-- Let the canvas plugin interpret world coordinates when available. Otherwise dispatch ordinary
+-- compositor resize and move operations.
 local function place(window, x, y, w, h, world)
     local native = hl.plugin and hl.plugin.velora
     if native and native.place and native.place(window.address, x, y, w, h, world == true) then return end
@@ -134,6 +135,8 @@ for class, entry in pairs(remembered) do
     elseif entry.w then remembered[class] = { entry } end
 end
 local slots = {}
+-- Assign separate saved placements to concurrent windows of the same class. Reuse an unoccupied
+-- slot when the app is opened again.
 local function slot_for(w)
     if slots[w.address] then return slots[w.address] end
     local occupied = {}
@@ -186,7 +189,7 @@ local function place_free(window, from_tile)
     local area = work_area(window.monitor)
     local inset = frame_info(window).top or 0
     area.y, area.h = area.y + inset, math.max(1, area.h - inset)
-    local saved = (remembered[window.class] or {})[slot_for(window)]
+    local saved = window_mode.options().free_remember_geometry ~= false and (remembered[window.class] or {})[slot_for(window)]
     -- The first window of an app opens where it was; more of them open stepped aside
     if saved and saved.w and saved.monitor == window.monitor.name then
         local w, h = math.min(saved.w, area.w), math.min(saved.h, area.h)
@@ -275,6 +278,7 @@ local snapped = {}
 local drag, preview_timer, stop_drag
 
 local function remember(window)
+    if window_mode.options().free_remember_geometry == false then return end
     local index = slots[window.address]
     local was_snapped = snapped[window.address]
     if on_canvas() or not window.monitor or not window.workspace or window.workspace.special or not window.floating or (window.fullscreen or 0) ~= 0 or not uses_free_placement(window) then
@@ -347,6 +351,8 @@ local function snap_span(origin, available, offset, fraction, gap_size, min_size
     return math.max(origin, math.floor(start + (nominal - size) * anchor)), size
 end
 
+-- Fit a snap zone to the monitor's usable area while respecting window size limits and configured
+-- gaps.
 local function snap_box(window, monitor, zone)
     if zone == "maximize" then return work_area(monitor, 0) end
     local area, fraction, g = work_area(monitor), zones[zone], gap()
@@ -484,7 +490,7 @@ local function drag_target(start)
     if start.resized or distance < 8
         or (not start.restored and math.abs(box.x - start.box.x) + math.abs(box.y - start.box.y) < 8) then return end
     local monitor = hl.get_monitor_at_cursor()
-    if not monitor then return window end
+    if not monitor or window_mode.options().free_edge_snap == false then return window end
     local area = work_area(monitor)
     local side = cursor.x <= area.x + 8 and "left" or (cursor.x >= area.x + area.w - 8 and "right")
     local top = cursor.y <= area.y + 8
@@ -510,7 +516,7 @@ function M.press()
     if window and window.monitor and window.floating and cursor then
         drag = {address = window.address, monitor = window.monitor.name, start = cursor,
             box = geometry(window), fullscreen = window.fullscreen or 0}
-        preview_timer:set_enabled(true)
+        preview_timer:set_enabled(window_mode.options().free_edge_snap ~= false)
     end
 end
 

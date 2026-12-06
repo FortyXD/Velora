@@ -20,7 +20,8 @@ Scope {
     property bool shown: false
     property int index: 0
     property var windows: []
-    property string screenName: "" // Where it opened; it stays there however the pointer moves
+    property string keyboardScreenName: ""
+    readonly property var keyboardScreen: Quickshell.screens.find(screen => screen.name === keyboardScreenName) ?? Quickshell.screens[0] ?? null
 
     // Most recently used first, kept from Hyprland's focus events as they happen; the window list's
     // own order is refreshed later, so two quick Alt+Tabs would see the old one
@@ -82,7 +83,7 @@ Scope {
         if (!root.active) {
             root.collect();
             if (root.windows.length === 0) return;
-            root.screenName = Hyprland.focusedMonitor?.name ?? "";
+            root.keyboardScreenName = Hyprland.focusedMonitor?.name ?? "";
             root.active = true;
             root.index = root.windows.length > 1 ? (delta > 0 ? 1 : root.windows.length - 1) : 0;
             root.shown = true;
@@ -92,10 +93,10 @@ Scope {
         root.index = (root.index + delta + root.windows.length) % root.windows.length;
     }
 
+    // Keep the chooser visible through the focus change to avoid flashing the old window.
     function commit() {
         if (!root.active) return;
         const window = root.windows[root.index];
-        // Switch first: the picture goes a moment later, once the window is in front
         if (window) {
             root.activate(window);
             root.remember(window.address);
@@ -155,18 +156,19 @@ Scope {
         onPressed: root.commit()
     }
 
-    LazyLoader {
-        active: root.active || root.shown
+    Variants {
+        model: root.active || root.shown ? Quickshell.screens : []
 
-        component: PanelWindow {
+        PanelWindow {
             id: window
+            required property ShellScreen modelData
             visible: root.shown
-            screen: Quickshell.screens.find(screen => screen.name === root.screenName) ?? Quickshell.screens[0]
+            screen: modelData
             color: "transparent"
             exclusionMode: ExclusionMode.Ignore
             WlrLayershell.namespace: "quickshell:windowSwitcher"
             WlrLayershell.layer: WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: root.active ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+            WlrLayershell.keyboardFocus: root.active && modelData === root.keyboardScreen ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
             anchors {
                 top: true
                 bottom: true
@@ -268,13 +270,15 @@ Scope {
                                         showFallbackIcon: false
                                         id: preview
                                         anchors.centerIn: parent
-                                        toplevel: tile.minimized ? null : root.toplevelFor(tile.modelData.address)
+                                        toplevel: root.toplevelFor(tile.modelData.address)
+                                        cacheOnly: tile.minimized
+                                        sharedCapture: Quickshell.screens.length > 1
                                         preparing: root.active
                                         priority: tile.selected ? 1 : 0
                                         live: !PowerSaving.cutLivePreviews
                                         constraintSize: Qt.size(window.tileWidth, window.previewHeight)
                                     }
-                                    // No picture of a minimized window: its icon instead
+                                    // Keep the icon available until a window has a picture.
                                     Image {
                                         visible: !preview.hasContent
                                         anchors.centerIn: parent

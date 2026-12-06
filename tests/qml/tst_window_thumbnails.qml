@@ -6,12 +6,16 @@ TestCase {
     width: 640; height: 480
     visible: true
     when: windowShown
-    Component { id: sourceFactory; QtObject { property string appId: "test"; signal closed() } }
+    Component { id: sourceFactory; QtObject { property string appId: "test"; property string windowId; property var windowSize: [1920,1080]; signal closed() } }
     Component { id: thumbnailFactory; WindowThumbnail { width: 320; height: 180 } }
     Component { id: spyFactory; SignalSpy {} }
     Component { id: poolFactory; WindowPreviewPool {} }
     function init() {
         GlobalStates.screenLocked = true;
+        WindowPreviews.preload = false;
+        Quickshell.screens = [{devicePixelRatio: 1}];
+        ToplevelManager.toplevels.values = [];
+        ToplevelManager.activeToplevel = null;
         WindowPreviewPolicy.compositorVersion = "";
         HyprlandData.identifier = "";
         WindowPreviews.cacheLifetime = 30000;
@@ -77,7 +81,7 @@ TestCase {
         view.constraintSize = Qt.size(280, 160);
         compare(view.subscription, token, "settings changes must update the subscription in place");
         compare(WindowPreviews.subscriptions[token].live, false);
-        compare(WindowPreviews.subscriptions[token].height, 160);
+        compare(WindowPreviews.subscriptions[token].height, WindowPreviews.thumbnailLimit.height);
         verify(view.hasContent, "settings changes must retain the displayed frame");
         WindowPreviews.frames = ({ab12: {source: Qt.resolvedUrl("frame-blue.png"), width:280, height:140}});
         wait(150);
@@ -167,6 +171,200 @@ TestCase {
         compare(WindowPreviews.recent.length, 0);
         GlobalStates.screenLocked = false;
         verify(!WindowPreviews.cached(windows[9], "9"));
+    }
+    function warmRequest() {
+        return Object.values(WindowPreviews.subscriptions).find(item => item.priority < 0);
+    }
+    function provideFrame(request, file, width = 280, height = 140) {
+        const path = Qt.resolvedUrl(file).toString().slice("file://".length);
+        WindowPreviews.handle(JSON.stringify({event:"frame", id:request.id, generation:request.generation,
+            path, revision:request.generation, width, height}));
+    }
+    function test_monitor_tiles_share_live_frames() {
+        WindowPreviewPolicy.compositorVersion = "0.57.2";
+        const owner = createTemporaryObject(sourceFactory, this, {windowId:"ab"});
+        const left = createTemporaryObject(thumbnailFactory, this, {toplevel:owner, sharedCapture:true});
+        const right = createTemporaryObject(thumbnailFactory, this, {toplevel:owner, sharedCapture:true});
+        const request = WindowPreviews.subscriptions[left.subscription];
+        compare(WindowPreviews.subscriptions[right.subscription].generation, request.generation);
+        compare(findChild(left, "captureBackend").requests + findChild(right, "captureBackend").requests, 0);
+        provideFrame(request, "frame-red.png");
+        tryVerify(() => left.hasContent && right.hasContent);
+        compare(grabImage(left).red(160, 90), 255);
+        compare(grabImage(right).red(160, 90), 255);
+        left.visible = false;
+        verify(right.hasContent && WindowPreviews.wanted);
+        right.visible = false;
+        verify(!WindowPreviews.wanted);
+    }
+    function test_resident_native_grab_has_a_physical_pixel_limit_data() {
+        return [{tag:"resident", preload:true}, {tag:"on-demand", preload:false}];
+    }
+    function test_resident_native_grab_has_a_physical_pixel_limit(data) {
+        WindowPreviews.preload = data.preload;
+        WindowPreviewPolicy.compositorVersion = "0.57.2";
+        const view = makePreview();
+        view.constraintSize = Qt.size(140, 78);
+        tryVerify(() => !!WindowPreviews.recent[0]?.grab);
+        const holder = WindowPreviews.recent[0];
+        compare(holder.owner, view.toplevel);
+        verify(holder.grab.saveToFile(Qt.resolvedUrl("native-size.png").toString().slice("file://".length)));
+    }
+    function test_preload_tracks_highest_display_scale() {
+        const owner = createTemporaryObject(sourceFactory, this, {windowId:"ab"});
+        ToplevelManager.toplevels.values = [owner];
+        WindowPreviews.preload = true;
+        tryVerify(() => !!warmRequest());
+        provideFrame(warmRequest(), "frame-detail.png", 720, 405);
+        tryCompare(WindowPreviews, "wanted", false);
+        Quickshell.screens = [{devicePixelRatio:1}, {devicePixelRatio:3}];
+        tryVerify(() => !!warmRequest());
+        compare([warmRequest().width, warmRequest().height], [1024, 768]);
+        provideFrame(warmRequest(), "frame-large.png", 1024, 576);
+        tryCompare(WindowPreviews, "wanted", false);
+        const view = createTemporaryObject(thumbnailFactory, this, {toplevel:owner, cacheOnly:true});
+        verify(view.hasContent);
+        compare([view.displayedFrame.width, view.displayedFrame.height], [1024, 576]);
+    }
+    function test_resized_window_keeps_original_detail_until_new_pixels_arrive() {
+        const owner = createTemporaryObject(sourceFactory, this, {windowId:"ab", windowSize:[280,140]});
+        ToplevelManager.toplevels.values = [owner];
+        WindowPreviews.preload = true;
+        tryVerify(() => !!warmRequest());
+        provideFrame(warmRequest(), "frame-red.png", 280, 140);
+        tryCompare(WindowPreviews, "wanted", false);
+        owner.windowSize = [1920,1080];
+        tryVerify(() => warmRequest()?.sourceWidth === 1920);
+        const view = createTemporaryObject(thumbnailFactory, this, {toplevel:owner, cacheOnly:true});
+        verify(view.hasContent);
+        compare(view.displayedImage.width, 280 / view.Screen.devicePixelRatio);
+        provideFrame(warmRequest(), "frame-detail.png", 720, 405);
+        tryCompare(WindowPreviews, "wanted", false);
+        tryVerify(() => view.displayedFrame.width === 720);
+        compare(view.displayedImage.width, view.width);
+    }
+    function test_bar_dock_and_switcher_share_first_frame_detail_data() {
+        return [{tag:"resident", preload:true}, {tag:"on-demand", preload:false}];
+    }
+    function test_bar_dock_and_switcher_share_first_frame_detail(data) {
+        WindowPreviews.preload = data.preload;
+        WindowPreviewPolicy.compositorVersion = "0.57.0";
+        const owner = createTemporaryObject(sourceFactory, this, {windowId:"ab"});
+        const sizes = [Qt.size(140, 78), Qt.size(280, 180), Qt.size(228, 136)];
+        for (let i = 0; i < sizes.length; ++i) {
+            const size = sizes[i];
+            const view = createTemporaryObject(thumbnailFactory, this, {
+                toplevel:owner, constraintSize:size, width:size.width, height:size.height
+            });
+            const request = WindowPreviews.subscriptions[view.subscription];
+            compare([request.width, request.height], [720, 720]);
+            let first;
+            if (i > 0) {
+                verify(view.hasContent, "the first paint must already contain the detailed thumbnail");
+                compare(view.displayedFrame.width, 720);
+                first = grabImage(view);
+            }
+            provideFrame(request, "frame-detail.png", 720, 405);
+            tryVerify(() => view.displayedFrame === WindowPreviews.frames.ab);
+            if (first) verify(first.equals(grabImage(view)), "fine detail must survive the handoff to live capture");
+            view.visible = false;
+        }
+    }
+    function test_preload_all_windows_before_first_use_and_release_capture() {
+        const windows = [];
+        for (let i = 1; i <= 12; ++i)
+            windows.push(createTemporaryObject(sourceFactory, this, {windowId:i.toString(16)}));
+        ToplevelManager.toplevels.values = windows;
+        WindowPreviews.cacheLifetime = 40;
+        WindowPreviews.preload = true;
+        for (const window of windows) {
+            tryVerify(() => warmRequest()?.id === window.windowId);
+            const request = warmRequest();
+            compare(request.live, false);
+            compare([request.width, request.height], [720, 720]);
+            provideFrame(request, "frame-red.png");
+        }
+        tryCompare(WindowPreviews, "wanted", false);
+        wait(100);
+        compare(WindowPreviews.recent.length, 12);
+        for (const source of windows)
+            verify(WindowPreviews.cached(source, source.windowId));
+
+        WindowPreviewPolicy.compositorVersion = "0.57.0";
+        const view = createTemporaryObject(thumbnailFactory, this, {toplevel:windows[0], cacheOnly:true});
+        verify(view.hasContent, "a minimized window can paint on first render without a live capture");
+        verify(!WindowPreviews.wanted);
+        compare(grabImage(view).red(160, 90), 255);
+        windows[0].closed();
+        tryVerify(() => !view.hasContent);
+        compare(WindowPreviews.recent.length, 11);
+        WindowPreviews.preload = false;
+        compare(WindowPreviews.recent.length, 0);
+        verify(!WindowPreviews.wanted);
+    }
+    function test_preload_refresh_lock_optout_and_late_ids() {
+        const first = createTemporaryObject(sourceFactory, this);
+        const second = createTemporaryObject(sourceFactory, this, {windowId:"b"});
+        ToplevelManager.toplevels.values = [first];
+        WindowPreviews.preload = true;
+        wait(20);
+        verify(!WindowPreviews.wanted);
+        first.windowId = "a";
+        tryVerify(() => warmRequest()?.id === "a");
+        provideFrame(warmRequest(), "frame-red.png");
+        tryCompare(WindowPreviews, "wanted", false);
+        ToplevelManager.activeToplevel = first;
+        ToplevelManager.toplevels.values = [first, second];
+        tryVerify(() => warmRequest()?.id === "b");
+        provideFrame(warmRequest(), "frame-red.png");
+        tryCompare(WindowPreviews, "wanted", false);
+        ToplevelManager.activeToplevel = second;
+        tryVerify(() => warmRequest()?.id === "a");
+        provideFrame(warmRequest(), "frame-large.png", 1024, 576);
+        tryCompare(WindowPreviews, "wanted", false);
+        const cached = WindowPreviews.cached(first, "a");
+        compare([cached.width, cached.height], [720, 405]);
+        const preview = createTemporaryObject(thumbnailFactory, this, {toplevel:first, cacheOnly:true});
+        verify(preview.hasContent, "resized decodes use the same pixmap key on first render");
+
+        ToplevelManager.activeToplevel = first;
+        tryVerify(() => warmRequest()?.id === "b");
+        const stale = warmRequest();
+        GlobalStates.screenLocked = true;
+        provideFrame(stale, "frame-blue.png");
+        compare(WindowPreviews.recent.length, 0);
+        verify(!WindowPreviews.wanted);
+        verify(!preview.hasContent);
+        GlobalStates.screenLocked = false;
+        tryVerify(() => !!warmRequest());
+        const interrupted = warmRequest();
+        WindowPreviews.preload = false;
+        provideFrame(interrupted, "frame-blue.png");
+        compare(WindowPreviews.recent.length, 0);
+        verify(!WindowPreviews.wanted);
+        WindowPreviews.preload = true;
+        tryVerify(() => !!warmRequest());
+        const closing = warmRequest();
+        const owner = [first,second].find(window => window.windowId === closing.id);
+        owner.closed();
+        ToplevelManager.toplevels.values = [first,second].filter(window => window !== owner);
+        provideFrame(closing, "frame-red.png");
+        verify(!WindowPreviews.cached(owner, closing.id));
+        tryVerify(() => warmRequest()?.id === ToplevelManager.toplevels.values[0].windowId);
+    }
+    function test_unavailable_window_yields_to_other_thumbnails() {
+        const first = createTemporaryObject(sourceFactory, this, {windowId:"a"});
+        const second = createTemporaryObject(sourceFactory, this, {windowId:"b"});
+        ToplevelManager.toplevels.values = [first, second];
+        WindowPreviews.preload = true;
+        tryVerify(() => warmRequest()?.id === "a");
+        WindowPreviews.handle(JSON.stringify({event:"error", id:"a"}));
+        tryVerify(() => warmRequest()?.id === "b");
+        provideFrame(warmRequest(), "frame-red.png");
+        tryVerify(() => warmRequest()?.id === "a");
+        provideFrame(warmRequest(), "frame-blue.png");
+        tryCompare(WindowPreviews, "wanted", false);
+        compare(WindowPreviews.recent.length, 2);
     }
     function test_every_card_is_available_while_its_thumbnail_is_pending() {
         const browser = createTemporaryObject(sourceFactory, this);

@@ -90,6 +90,24 @@ input(37, false, 'Control_L')
 assert(#dispatched == 2 and dispatched[2]:find('windowSwitcherCommit', 1, true), 'remapped modifier did not commit')
 ''', overrides='{remap = {["window.switch_next"] = {mods="Ctrl",key="Tab"}}}')
 
+    def test_remapped_mouse_drag_keeps_native_event_forwarding(self):
+        self.run_lua(r'''
+local foundDrag, foundCancel = false, false
+input(133, true)
+for _, bind in ipairs(registered) do
+    if bind.options.description == 'Drag to move window' then
+        assert(bind.key == 'Alt+mouse:272' and bind.callback == 'dsp.window.drag:nil' and bind.options.mouse)
+        foundDrag = true
+    elseif bind.key == 'mouse:272' and bind.options.ignore_mods and bind.options.non_consuming then
+        bind.callback()
+    elseif bind.key == 'Escape' and bind.options.ignore_mods and bind.options.non_consuming then
+        foundCancel = bind.callback == 'dsp.global:quickshell:desktopWidgetDragCancel'
+    end
+end
+input(133, false, 'Super_L')
+assert(foundDrag and foundCancel and #dispatched == 0, 'remapped drag consumed desktop input or fired search')
+''', overrides='{remap = {["window.drag"] = {mods="Alt",key="mouse:272"}}}')
+
     def test_reverse_switcher_waits_for_alt_not_shift(self):
         self.run_lua(r'''
 input(64, true); input(50, true)
