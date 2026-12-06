@@ -148,7 +148,8 @@ function M.binder(bind_fn)
             end
         end
         if id and modifier_taps.kind(key) then
-            return state.modifiers:bind(M.mods_list(mods), key, dispatcher, hl_options)
+            -- Only layout switching tolerates a typing key held before the chord.
+            return state.modifiers:bind(M.mods_list(mods), key, dispatcher, hl_options, id == "keyboard.layout")
         end
         return bind_fn(mods, key, dispatcher, hl_options)
     end

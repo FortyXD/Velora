@@ -19,17 +19,21 @@ local function dsp(path)
 end
 hl = {
     dsp = dsp('dsp'),
-    bind = function(key, callback, options) registered[#registered + 1] = { key = key, callback = callback, options = options or {}, submap = submap } end,
+    bind = function(key, callback, options)
+        local handle = { key = key, callback = callback, options = options or {}, submap = submap }
+        registered[#registered + 1] = handle
+        return handle
+    end,
     unbind = function() end,
     dispatch = function(value) dispatched[#dispatched + 1] = value end,
     on = function(name, callback) hooks[name] = hooks[name] or {}; table.insert(hooks[name], callback) end,
     define_submap = function(name, callback) local previous = submap; submap = name; callback(); submap = previous end,
     get_current_submap = function() return submap end,
-    get_config = function() return '' end,
+    get_config = function() return KB_OPTIONS or '' end,
     timer = function() end,
 }
 package.preload['hyprland.helpers'] = function() return {
-    bind = function(mods, key, callback, options) hl.bind((mods ~= '' and mods .. '+' or '') .. key, callback, options) end,
+    bind = function(mods, key, callback, options) return hl.bind((mods ~= '' and mods .. '+' or '') .. key, callback, options) end,
     unbind = hl.unbind,
     exec = function(cmd) return 'exec:' .. cmd end,
 } end
@@ -42,7 +46,8 @@ local function input(code, pressed, release_key)
     for _, callback in ipairs(hooks['input.keyboard.key']) do callback(code, 0, pressed and 1 or 0) end
     if release_key then
         for _, bind in ipairs(registered) do
-            if bind.submap == submap and bind.key == release_key and bind.options.release and type(bind.callback) == 'function' then bind.callback() end
+            if bind.submap == submap and (bind.key == release_key or bind.key == 'code:' .. code)
+                and bind.options.release and type(bind.callback) == 'function' then bind.callback() end
         end
     end
 end
@@ -119,6 +124,29 @@ assert(#dispatched == 1, 'releasing Shift committed while Alt was still held')
 input(64, false, 'Alt_L')
 assert(#dispatched == 2 and dispatched[2]:find('windowSwitcherCommit', 1, true), 'Alt did not commit')
 ''')
+
+    def test_layout_rollover_policy_is_applied_by_registry(self):
+        self.run_lua(r'''
+input(38, true); input(64, true); input(50, true)
+input(38, false); input(50, false, 'Shift_L'); input(64, false, 'Alt_L')
+assert(#dispatched == 1 and dispatched[1]:find('switchxkblayout', 1, true))
+input(38, true); input(133, true); input(38, false); input(133, false, 'Super_L')
+assert(#dispatched == 1, 'layout rollover leaked into search')
+''')
+
+    def test_xkb_layout_option_still_prevents_double_switching(self):
+        self.run_lua(r'''
+KB_OPTIONS = 'caps:escape,grp:alt_shift_toggle'
+input(64, true); input(50, true); input(50, false, 'Shift_L'); input(64, false, 'Alt_L')
+assert(#dispatched == 0, 'native XKB and Lua both switched layouts')
+''')
+
+    def test_remapped_modifier_layout_keeps_rollover_policy(self):
+        self.run_lua(r'''
+input(38, true); input(37, true); input(50, true)
+input(38, false); input(50, false, 'Shift_L'); input(37, false, 'Control_L')
+assert(#dispatched == 1 and dispatched[1]:find('switchxkblayout', 1, true))
+''', overrides='{remap = {["keyboard.layout"] = {mods="Ctrl",key="Shift"}}}')
 
     def test_modifier_taps_cancel_after_other_keys_and_submaps(self):
         self.run_lua(r'''
