@@ -91,6 +91,17 @@ def write(root, name, text):
     path.write_text(text)
 
 
+def stubbed_monitor_env(root, monitors):
+    # Never query or subscribe to the live compositor, even when run from its session.
+    write(root, 'bin/monitors.json', json.dumps(monitors))
+    write(root, 'bin/hyprctl', '#!/bin/sh\nexec /bin/cat "${0%/*}/monitors.json"\n')
+    (root / 'bin/hyprctl').chmod(0o700)
+    env = isolated_env(root)
+    env['PATH'] = str(root / 'bin') + os.pathsep + env['PATH']
+    env.pop('HYPRLAND_INSTANCE_SIGNATURE', None)
+    return env
+
+
 def build_harness(root, intent):
     config = root / 'config'
     (config / 'hypr/custom').mkdir(parents=True)
@@ -114,10 +125,11 @@ def build_harness(root, intent):
 
 
 class MonitorLayoutTests(unittest.TestCase):
-    def run_reaction(self, phases, intent):
+    def run_reaction(self, phases, intent, initial_lua=''):
         with tempfile.TemporaryDirectory(prefix='velora-monitor-reaction-') as name:
             root = Path(name)
             build_harness(root, intent)
+            (root / 'config/hypr/custom/monitors.lua').write_text(initial_lua)
             fixture = json.dumps({'phases': phases, 'overrides': intent})
             write(root, 'shell.qml', REACTION_QML.replace('__DATA__', fixture))
             result = subprocess.run([QUICKSHELL, '-p', str(root / 'shell.qml')], env=isolated_env(root),
@@ -139,7 +151,8 @@ class MonitorLayoutTests(unittest.TestCase):
         self.assertEqual(owners, ['shell.qml'])
         service = SERVICE.read_text()
         self.assertIn('function syncFallback() {', service)
-        self.assertIn('if (!root.watching || root.fallbackActive === root.fallbackWritten) return;', service)
+        self.assertIn('if (!root.watching || !root.ready || !root.intentLoaded) return;', service)
+        self.assertIn('if (root.fallbackSynced && root.fallbackActive === root.fallbackWritten) return;', service)
         # Hyprland's virtual output must not be mistaken for a lit screen.
         self.assertIn('readonly property var displays: monitors.filter(monitor => monitor.name !== root.virtualOutput)', service)
         self.assertIn('root.monitors = JSON.parse(monitorsCollector.text);', service)
@@ -246,6 +259,141 @@ ShellRoot {
         self.assertNotIn('disabled = true', lua)
         # The user's choice is untouched: only the generated lua carries the fallback.
         self.assertEqual(saved, {'eDP-1': LAPTOP_INTENT, 'HDMI-A-1': EXTERNAL_INTENT})
+
+    @unittest.skipUnless(QUICKSHELL, 'Quickshell is not installed')
+    def test_restart_with_external_restores_layout_from_stale_fallback(self):
+        laptop = {**LAPTOP_INTENT, 'disabled': False, 'position': '964x1440'}
+        intent = {'eDP-1': laptop, 'HDMI-A-1': EXTERNAL_INTENT}
+        stale = ('hl.monitor({output = "eDP-1", mode = "preferred", '
+                 'position = "0x0", scale = 1.666667})\n')
+        # A new shell has fallbackWritten=false, but the file from the previous
+        # session still places the built-in over the external. Both are now lit.
+        lua, saved = self.run_reaction([[{**LAPTOP_ENABLED, 'x': 0, 'y': 0}, EXTERNAL]],
+                                       intent, initial_lua=stale)
+        self.assertIn('position = "964x1440"', lua)
+        self.assertIn('mode = "2520x1680@60.00"', lua)
+        self.assertIn('output = "HDMI-A-1"', lua)
+        self.assertNotIn('mode = "preferred"', lua)
+        self.assertEqual(saved, intent)
+
+    @unittest.skipUnless(QUICKSHELL, 'Quickshell is not installed')
+    def test_ready_monitor_sync_waits_for_saved_intent(self):
+        intent = {'eDP-1': {**LAPTOP_INTENT, 'disabled': False, 'position': '964x1440'},
+                  'HDMI-A-1': EXTERNAL_INTENT}
+        stale = '-- stale emergency layout: must survive until intent loads\n'
+        with tempfile.TemporaryDirectory(prefix='velora-monitor-intent-gate-') as name:
+            root = Path(name)
+            build_harness(root, intent)
+            (root / 'config/hypr/custom/monitors.lua').write_text(stale)
+            fixture = json.dumps({'intent': intent, 'monitors': [LAPTOP_ENABLED, EXTERNAL],
+                                  'stale': stale})
+            write(root, 'shell.qml', '''import QtQuick
+import Quickshell
+import Quickshell.Io
+import qs.services
+ShellRoot {
+ id: scene
+ readonly property var data: __DATA__
+ readonly property var svc: HyprlandMonitors
+ function fail(code, label) { console.error("TEST " + label); Qt.exit(code); }
+ FileView { id: saved; path: scene.svc.jsonPath; preload: false; blockAllReads: true }
+ FileView { id: generated; path: scene.svc.luaPath; preload: false; blockAllReads: true }
+ Timer { running: true; interval: 250; onTriggered: {
+  if (!scene.svc.intentLoaded) return scene.fail(20, "fixture intent did not load");
+  scene.svc.intentLoaded = false;
+  scene.svc.overrides = ({});  // initial state before the saved intent arrives
+  scene.svc.monitors = scene.data.monitors;
+  scene.svc.ready = true;
+  scene.svc.watching = true;
+  scene.svc.syncFallback();
+  if (scene.svc.fallbackSynced) return scene.fail(21, "sync consumed before intent loaded");
+  checkBlocked.restart();
+ } }
+ Timer { id: checkBlocked; interval: 300; onTriggered: {
+  // Let asynchronous writes finish: a broken guard must not hide behind a pending save.
+  saved.reload();
+  generated.reload();
+  if (JSON.stringify(JSON.parse(saved.text())) !== JSON.stringify(scene.data.intent))
+   return scene.fail(22, "saved intent overwritten while loading");
+  if (generated.text() !== scene.data.stale)
+   return scene.fail(23, "generated Lua overwritten while loading");
+  if (scene.svc.fallbackSynced) return scene.fail(24, "blocked sync marked complete");
+  scene.svc.overrides = scene.data.intent;
+  scene.svc.intentLoaded = true;
+  scene.svc.syncFallback();
+  if (!scene.svc.fallbackSynced) return scene.fail(25, "loaded intent did not sync");
+  finish.restart();
+ } }
+ Timer { id: finish; interval: 300; onTriggered: Qt.quit() }
+}
+'''.replace('__DATA__', fixture))
+            result = subprocess.run([QUICKSHELL, '-p', str(root / 'shell.qml')],
+                                    env=stubbed_monitor_env(root, [LAPTOP_ENABLED, EXTERNAL]),
+                                    capture_output=True, text=True, timeout=25)
+            output = result.stdout + result.stderr
+            self.assertNotIn('TEST ', output, output)
+            self.assertEqual(result.returncode, 0, output)
+            for noise in ('TypeError', 'ReferenceError'):
+                self.assertNotIn(noise, output, output)
+            saved = json.loads((root / 'config/hypr/custom/monitors.json').read_text())
+            lua = (root / 'config/hypr/custom/monitors.lua').read_text()
+            self.assertEqual(saved, intent)
+            self.assertIn('position = "964x1440"', lua)
+            self.assertIn('output = "HDMI-A-1"', lua)
+            self.assertNotEqual(lua, stale)
+
+    @unittest.skipUnless(QUICKSHELL, 'Quickshell is not installed')
+    def test_real_startup_preserves_intent_and_restores_stale_lua(self):
+        intent = {'eDP-1': {**LAPTOP_INTENT, 'disabled': False, 'position': '964x1440'},
+                  'HDMI-A-1': EXTERNAL_INTENT}
+        stale = ('hl.monitor({output = "eDP-1", mode = "preferred", '
+                 'position = "0x0", scale = 1.666667})\n')
+        monitors = [{**LAPTOP_ENABLED, 'x': 0, 'y': 0}, EXTERNAL]
+        for padding in (0, 64 * 1024 * 1024):
+            with self.subTest(json_padding=padding), tempfile.TemporaryDirectory(
+                    prefix='velora-monitor-startup-') as name:
+                root = Path(name)
+                build_harness(root, intent)
+                # Valid JSON whitespace slows FileView's asynchronous preload enough to
+                # exercise monitors arriving first, without modifying the service or its state.
+                (root / 'config/hypr/custom/monitors.json').write_text(
+                    ' ' * padding + json.dumps(intent))
+                (root / 'config/hypr/custom/monitors.lua').write_text(stale)
+                write(root, 'shell.qml', '''import QtQuick
+import Quickshell
+import qs.services
+ShellRoot {
+ Component.onCompleted: HyprlandMonitors.watch()
+ // No assignments to ready, overrides, monitors or intentLoaded: use the real startup path.
+ Timer { running: true; repeat: true; interval: 100; onTriggered: {
+  if (HyprlandMonitors.ready && HyprlandMonitors.intentLoaded && HyprlandMonitors.fallbackSynced) {
+   stop();
+   finish.restart();
+  }
+ } }
+ Timer { id: finish; interval: 500; onTriggered: Qt.quit() }
+ Timer { running: true; interval: 20000; onTriggered: {
+  console.error("TEST startup never reconciled saved intent");
+  Qt.exit(26);
+ } }
+}
+''')
+                result = subprocess.run([QUICKSHELL, '-p', str(root / 'shell.qml')],
+                                        env=stubbed_monitor_env(root, monitors),
+                                        capture_output=True, text=True, timeout=25)
+                output = result.stdout + result.stderr
+                self.assertNotIn('TEST ', output, output)
+                self.assertEqual(result.returncode, 0, output)
+                for noise in ('TypeError', 'ReferenceError'):
+                    self.assertNotIn(noise, output, output)
+                saved = json.loads((root / 'config/hypr/custom/monitors.json').read_text())
+                lua = (root / 'config/hypr/custom/monitors.lua').read_text()
+                self.assertEqual(saved, intent)
+                self.assertIn('position = "964x1440"', lua)
+                self.assertIn('mode = "2520x1680@60.00"', lua)
+                self.assertIn('output = "HDMI-A-1"', lua)
+                self.assertIn('position = "0x0"', lua)
+                self.assertNotIn('mode = "preferred"', lua)
 
     @unittest.skipUnless(QUICKSHELL, 'Quickshell is not installed')
     def test_plugging_the_external_back_restores_the_saved_layout(self):
