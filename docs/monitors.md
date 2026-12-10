@@ -72,6 +72,34 @@ Hotplug is also guarded elsewhere: `ScreenCorners` skips a screen that Hyprland 
 registered yet, the wallpaper parallax tolerates a missing monitor, and bar popups stop asking
 `mapFromItem` before their window exists.
 
+## Built-in touchscreens
+
+A built-in touchscreen should control its own panel, not whichever monitor happens to
+receive automatic touch input. The default Hyprland configuration maps devices marked
+by udev as both `ID_INPUT_TOUCHSCREEN=1` and `ID_INTEGRATION=internal` to the single
+connected eDP, LVDS or DSI panel. Discovery runs on configuration load, including reloads.
+It reads device metadata only; it does not open input-event streams or require root.
+
+External touchscreens, devices without internal-integration metadata, duplicate device
+names and systems with no unambiguous built-in panel are left unchanged. This is a
+conservative default, not automatic pairing for all touchscreen hardware.
+
+For an unrecognised device or a different desired mapping, add a rule to
+`~/.config/hypr/custom/general.lua` (use the device name from `hyprctl devices`):
+
+```lua
+hl.device({
+    name = "your-touchscreen-name",
+    output = "eDP-1",
+})
+```
+
+Custom **per-device** output rules load after the detected defaults and take precedence.
+Hyprland gives per-device output rules priority over the global `input.touchdevice.output`
+setting, even if the global setting loads later. If you use that global setting, add a
+per-device override for the built-in sensor as above, or disable the default general
+configuration with `dont_load_default_general`. After a change, run `hyprctl reload`.
+
 ## Checks
 
 ```sh
