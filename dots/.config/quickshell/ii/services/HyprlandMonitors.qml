@@ -38,6 +38,7 @@ Singleton {
     property bool fallbackSynced: false
     readonly property bool confirming: root.previousOverrides !== null
     property bool ready: false
+    property bool intentLoaded: false
 
     function refresh() {
         monitorsProc.running = false;
@@ -51,7 +52,7 @@ Singleton {
     // Write the presence decision out: the safe built-in configuration while nothing else is
     // lit, the saved intent again as soon as an external display comes back.
     function syncFallback() {
-        if (!root.watching || !root.ready) return;
+        if (!root.watching || !root.ready || !root.intentLoaded) return;
         // The generated Lua survives a shell/session restart, but fallbackWritten does
         // not. Reconcile once even when both flags are false: the file may still
         // contain yesterday's safe panel at 0x0, overlapping a connected external.
@@ -308,8 +309,16 @@ Singleton {
             } catch (e) {
                 root.overrides = {};
             }
+            // Monitor discovery and file loading finish independently. Never write
+            // startup defaults over saved choices while the intent is still loading.
+            root.intentLoaded = true;
+            root.syncFallback();
         }
-        onLoadFailed: root.overrides = {}
+        onLoadFailed: {
+            root.overrides = {};
+            root.intentLoaded = true;
+            root.syncFallback();
+        }
     }
     FileView {
         id: luaFile
