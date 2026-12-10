@@ -13,6 +13,7 @@ end
 
 if not variables.dont_load_default_general then
     require("hyprland.general")
+    require("hyprland.touchscreen").setup()
     pcall(require, "custom.previous_keyboard")
 end
 
