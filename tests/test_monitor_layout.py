@@ -114,10 +114,11 @@ def build_harness(root, intent):
 
 
 class MonitorLayoutTests(unittest.TestCase):
-    def run_reaction(self, phases, intent):
+    def run_reaction(self, phases, intent, initial_lua=''):
         with tempfile.TemporaryDirectory(prefix='velora-monitor-reaction-') as name:
             root = Path(name)
             build_harness(root, intent)
+            (root / 'config/hypr/custom/monitors.lua').write_text(initial_lua)
             fixture = json.dumps({'phases': phases, 'overrides': intent})
             write(root, 'shell.qml', REACTION_QML.replace('__DATA__', fixture))
             result = subprocess.run([QUICKSHELL, '-p', str(root / 'shell.qml')], env=isolated_env(root),
@@ -139,7 +140,8 @@ class MonitorLayoutTests(unittest.TestCase):
         self.assertEqual(owners, ['shell.qml'])
         service = SERVICE.read_text()
         self.assertIn('function syncFallback() {', service)
-        self.assertIn('if (!root.watching || root.fallbackActive === root.fallbackWritten) return;', service)
+        self.assertIn('if (!root.watching || !root.ready) return;', service)
+        self.assertIn('if (root.fallbackSynced && root.fallbackActive === root.fallbackWritten) return;', service)
         # Hyprland's virtual output must not be mistaken for a lit screen.
         self.assertIn('readonly property var displays: monitors.filter(monitor => monitor.name !== root.virtualOutput)', service)
         self.assertIn('root.monitors = JSON.parse(monitorsCollector.text);', service)
@@ -246,6 +248,22 @@ ShellRoot {
         self.assertNotIn('disabled = true', lua)
         # The user's choice is untouched: only the generated lua carries the fallback.
         self.assertEqual(saved, {'eDP-1': LAPTOP_INTENT, 'HDMI-A-1': EXTERNAL_INTENT})
+
+    @unittest.skipUnless(QUICKSHELL, 'Quickshell is not installed')
+    def test_restart_with_external_restores_layout_from_stale_fallback(self):
+        laptop = {**LAPTOP_INTENT, 'disabled': False, 'position': '964x1440'}
+        intent = {'eDP-1': laptop, 'HDMI-A-1': EXTERNAL_INTENT}
+        stale = ('hl.monitor({output = "eDP-1", mode = "preferred", '
+                 'position = "0x0", scale = 1.666667})\n')
+        # A new shell has fallbackWritten=false, but the file from the previous
+        # session still places the built-in over the external. Both are now lit.
+        lua, saved = self.run_reaction([[{**LAPTOP_ENABLED, 'x': 0, 'y': 0}, EXTERNAL]],
+                                       intent, initial_lua=stale)
+        self.assertIn('position = "964x1440"', lua)
+        self.assertIn('mode = "2520x1680@60.00"', lua)
+        self.assertIn('output = "HDMI-A-1"', lua)
+        self.assertNotIn('mode = "preferred"', lua)
+        self.assertEqual(saved, intent)
 
     @unittest.skipUnless(QUICKSHELL, 'Quickshell is not installed')
     def test_plugging_the_external_back_restores_the_saved_layout(self):

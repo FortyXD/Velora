@@ -35,6 +35,7 @@ Singleton {
     // with settings closed left every output disabled and the picture gone.
     property bool watching: false
     property bool fallbackWritten: false
+    property bool fallbackSynced: false
     readonly property bool confirming: root.previousOverrides !== null
     property bool ready: false
 
@@ -50,7 +51,12 @@ Singleton {
     // Write the presence decision out: the safe built-in configuration while nothing else is
     // lit, the saved intent again as soon as an external display comes back.
     function syncFallback() {
-        if (!root.watching || root.fallbackActive === root.fallbackWritten) return;
+        if (!root.watching || !root.ready) return;
+        // The generated Lua survives a shell/session restart, but fallbackWritten does
+        // not. Reconcile once even when both flags are false: the file may still
+        // contain yesterday's safe panel at 0x0, overlapping a connected external.
+        if (root.fallbackSynced && root.fallbackActive === root.fallbackWritten) return;
+        root.fallbackSynced = true;
         root.fallbackWritten = root.fallbackActive;
         root.write();
     }

@@ -68,6 +68,12 @@ which is exactly when an unplug happens. The built-in panel is excluded from "so
 asked for is lit" while the fallback is written, otherwise enabling it would clear the fallback
 and switch it off again in a loop.
 
+On the first successful monitor refresh after the shell starts, the generated Lua is
+reconciled with the saved intent even if no fallback is needed. The file can outlive the
+process that wrote its emergency `0x0` configuration; without this startup reconciliation,
+restarting with an external attached leaves both outputs overlapping while Settings still
+shows the saved non-overlapping layout. Later refreshes write only on fallback transitions.
+
 Hotplug is also guarded elsewhere: `ScreenCorners` skips a screen that Hyprland has not
 registered yet, the wallpaper parallax tolerates a missing monitor, and bar popups stop asking
 `mapFromItem` before their window exists.
