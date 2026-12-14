@@ -34,6 +34,7 @@ def links():
         "hysteria://127.0.0.1:443?auth=private&upmbps=12&downmbps=60#Hy1",
         "hy2://private@127.0.0.1:443?obfs=salamander&obfs-password=test#Hy2",
         f"tuic://{UUID}:private@127.0.0.1:443?congestion_control=bbr&alpn=h3#TUIC",
+        "anytls://letmein@127.0.0.1:8443?sni=anytls.test#AnyTLS",
     ]
 
 
@@ -49,12 +50,15 @@ class ProxyVpnTests(unittest.TestCase):
         servers, skipped = read_servers("\n".join(links()).encode())
         self.assertEqual(skipped, 0)
         nodes = [s["outbound"] for s in servers]
-        self.assertEqual([n["type"] for n in nodes], ["vless", "vmess", "shadowsocks", "trojan", "hysteria", "hysteria2", "tuic"])
+        self.assertEqual([n["type"] for n in nodes], ["vless", "vmess", "shadowsocks", "trojan", "hysteria",
+                                                      "hysteria2", "tuic", "anytls"])
         self.assertEqual(nodes[0]["transport"], {"type": "ws", "path": "/socket", "headers": {"Host": "vpn.test"}})
         self.assertEqual(nodes[1]["transport"]["service_name"], "rpc")
         self.assertEqual(nodes[2]["password"], "private:/+")
         self.assertEqual(nodes[3]["password"], "private:/+")
         self.assertEqual(nodes[5]["obfs"]["password"], "test")
+        self.assertEqual(nodes[7]["password"], "letmein")
+        self.assertEqual(nodes[7]["tls"], {"enabled": True, "server_name": "anytls.test"})
         legacy = "ss://" + encoded("aes-128-gcm:private:/+@[::1]:8388") + "#IPv6"
         self.assertEqual(read_servers(legacy.encode())[0][0]["outbound"]["server"], "::1")
         engine = os.environ.get("VELORA_TEST_SING_BOX") or shutil.which("sing-box")
@@ -79,6 +83,21 @@ class ProxyVpnTests(unittest.TestCase):
         self.assertEqual(servers[0]["outbound"], out)
         with self.assertRaises(ProfileError):
             read_servers(links()[0].replace("type=ws", "type=xhttp").encode())
+
+    def test_anytls_rejects_protection_and_imports_native_outbound(self):
+        for link in (b"anytls://letmein@127.0.0.1:8443?seed=private#WTLS",
+                     b"anytls://letmein@127.0.0.1:8443?type=wtls#WTLS",
+                     b"anytls://letmein@127.0.0.1:8443?security=reality&pbk=x#Reality",
+                     b"anytls://127.0.0.1:8443#NoAuth"):
+            with self.subTest(link=link):
+                with self.assertRaises(ProfileError):
+                    read_servers(link)
+        native = json.dumps([{"type": "anytls", "tag": "Direct", "server": "127.0.0.1", "server_port": 8443,
+                              "password": "letmein", "tls": {"enabled": True, "server_name": "anytls.test"}}])
+        servers, skipped = read_servers(native.encode())
+        self.assertEqual((len(servers), skipped), (1, 0))
+        self.assertEqual(servers[0]["name"], "Direct")
+        self.assertEqual(servers[0]["outbound"]["password"], "letmein")
 
     def test_subscription_refresh_selection_and_private_storage(self):
         url = "https://provider.invalid/sub/private-token"
@@ -183,7 +202,7 @@ class ProxyVpnTests(unittest.TestCase):
                 url = f"http://127.0.0.1:{server.server_port}/subscription/private"
                 profile = vpn.handle({"action": "import", "link": url})["profiles"][0]
                 self.assertEqual(profile["name"], "Тест")
-                self.assertEqual(len(profile["servers"]), 7)
+                self.assertEqual(len(profile["servers"]), len(links()))
                 self.assertEqual(vpn.handle({"action": "refresh", "id": profile["id"]})["profiles"], [profile])
             finally:
                 server.shutdown()
