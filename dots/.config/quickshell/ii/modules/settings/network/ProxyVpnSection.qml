@@ -13,7 +13,7 @@ ContentSection {
     id: root
     objectName: "proxy-vpn"
     title: Translation.tr("Proxy and subscription VPNs")
-    description: Translation.tr("VLESS, VMess, Shadowsocks, Trojan, Hysteria 1/2 and TUIC profiles connect all applications.")
+    description: Translation.tr("VLESS, VMess, Shadowsocks, Trojan, Hysteria 1/2, TUIC and AnyTLS profiles connect all applications.")
     icon: "vpn_lock"
     property bool pageShown: true
     property var profiles: []

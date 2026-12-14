@@ -14,7 +14,7 @@ class ProfileError(ValueError):
 INVALID = "The VPN profile is invalid."
 UNSUPPORTED = "This VPN protocol or transport is unsupported."
 MAX_BYTES = 4 * 1024 * 1024
-TYPES = {"vless", "vmess", "shadowsocks", "trojan", "hysteria", "hysteria2", "tuic"}
+TYPES = {"vless", "vmess", "shadowsocks", "trojan", "hysteria", "hysteria2", "tuic", "anytls"}
 
 
 def digest(value):
@@ -156,6 +156,8 @@ def parse_link(link):
     mode = q.get("security") or ("none" if scheme in ("vless", "vmess") else "tls")
     if scheme in ("tuic", "hysteria", "hysteria2") and mode != "tls":
         raise ProfileError(UNSUPPORTED)
+    if scheme == "anytls" and mode != "tls":
+        raise ProfileError(UNSUPPORTED)
     out.update(tls_options(q, mode))
     if scheme in ("vmess", "vless", "trojan"):
         out.update(transport(q))
@@ -184,6 +186,14 @@ def parse_link(link):
                    down_mbps=int(q.get("downmbps") or 50))
         if q.get("obfsParam"):
             out["obfs"] = q["obfsParam"]
+    elif scheme == "anytls":
+        # The engine carries AnyTLS over TLS only, so a WTLS seed or an extra transport cannot be
+        # represented. Rejecting is clearer than importing a server the client cannot reach silently.
+        if q.get("seed") or q.get("obfs") or q.get("type") not in (None, "", "tcp", "raw"):
+            raise ProfileError(UNSUPPORTED)
+        if not user:
+            raise ProfileError(INVALID)
+        out["password"] = user
     else:
         if not user:
             raise ProfileError(INVALID)
@@ -215,7 +225,7 @@ def native_server(item):
         out["server_port"] = port(out["server_port"])
     if out["type"] in ("vless", "vmess", "tuic"):
         out["uuid"] = str(UUID(out["uuid"]))
-    if out["type"] in ("shadowsocks", "trojan", "tuic", "hysteria2") and not out.get("password"):
+    if out["type"] in ("shadowsocks", "trojan", "tuic", "hysteria2", "anytls") and not out.get("password"):
         raise ProfileError(INVALID)
     if out["type"] == "shadowsocks" and not out.get("method"):
         raise ProfileError(INVALID)

@@ -449,7 +449,7 @@
   "Install VPN engine": "Установить движок VPN",
   "VPN secret name": "Имя секрета VPN",
   "sing-box connects these profiles for all applications.": "sing-box подключает эти профили для всех приложений.",
-  "VLESS, VMess, Shadowsocks, Trojan, Hysteria 1/2 and TUIC profiles connect all applications.": "Профили VLESS, VMess, Shadowsocks, Trojan, Hysteria 1/2 и TUIC для всех приложений.",
+  "VLESS, VMess, Shadowsocks, Trojan, Hysteria 1/2, TUIC and AnyTLS profiles connect all applications.": "Профили VLESS, VMess, Shadowsocks, Trojan, Hysteria 1/2, TUIC и AnyTLS для всех приложений.",
   "Manage VPN files, proxy links and subscriptions in Settings": "VPN из файлов, прокси по ссылкам и подписки в настройках",
   "Tunnel active": "Туннель включён",
   "Servers: %1": "Серверов: %1",
