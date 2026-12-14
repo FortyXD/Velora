@@ -456,6 +456,7 @@
   "Skipped entries: %1": "Пропущено записей: %1",
   "The VPN service did not respond.": "Служба VPN не ответила.",
   "The VPN profile is invalid.": "Некорректный профиль VPN.",
+  "The VPN profile carries an ECH configuration that the tunnel cannot use.": "Профиль VPN содержит ECH-конфигурацию, которую туннель не может использовать.",
   "This VPN protocol or transport is unsupported.": "Этот протокол или транспорт VPN не поддерживается.",
   "Cannot reach the system service manager.": "Не удалось связаться с systemd.",
   "Could not resolve the VPN server.": "Не удалось определить IP-адрес VPN-сервера.",

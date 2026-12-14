@@ -80,6 +80,38 @@ class ProxyVpnTests(unittest.TestCase):
         with self.assertRaises(ProfileError):
             read_servers(links()[0].replace("type=ws", "type=xhttp").encode())
 
+    def test_supported_tls_protections_are_imported(self):
+        pin = "8f" * 32
+        colon = ":".join(pin[index:index + 2] for index in range(0, 64, 2))
+        base = f"vless://{UUID}@127.0.0.1:443?security=tls&type=ws&path=%2F"
+        nodes = []
+        for query in (f"&pinSHA256={pin}", f"&pin-sha256={colon}", f"&pinnedPeerCertSha256=sha256:{pin.upper()}"):
+            with self.subTest(query=query):
+                outbound = read_servers((base + query + "#Pinned").encode())[0][0]["outbound"]
+                self.assertEqual(outbound["tls"]["certificate_public_key_sha256"], [pin])
+                nodes.append(outbound)
+        ech = read_servers((base + "&ech=enable#ECH").encode())[0][0]["outbound"]
+        self.assertEqual(ech["tls"]["ech"], {"enabled": True})
+        for rejected in (f"{base}&pinSHA256=short#BadPin",
+                         f"{base}&ech={encoded('provider ech configuration')}#Blob"):
+            with self.subTest(rejected=rejected):
+                with self.assertRaises(ProfileError):
+                    read_servers(rejected.encode())
+        native = json.dumps([{"type": "trojan", "tag": "Guarded", "server": "127.0.0.1", "server_port": 443,
+                              "password": "private", "tls": {"enabled": True, "ech": {"enabled": True},
+                                                             "certificate_public_key_sha256": [pin]}}])
+        servers, skipped = read_servers(native.encode())
+        self.assertEqual((len(servers), skipped), (1, 0))
+        self.assertEqual(servers[0]["name"], "Guarded")
+        engine = os.environ.get("VELORA_TEST_SING_BOX") or shutil.which("sing-box")
+        if engine:
+            for outbound in nodes + [ech, servers[0]["outbound"]]:
+                with self.subTest(protocol=outbound["type"]):
+                    config = self.directory / "check.json"
+                    config.write_text(json.dumps(vpn.tunnel_config(outbound)))
+                    result = subprocess.run([engine, "check", "-c", config], capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_subscription_refresh_selection_and_private_storage(self):
         url = "https://provider.invalid/sub/private-token"
         body = encoded("\n".join(links()[:3] + [links()[0], "invalid://entry"])).encode()
