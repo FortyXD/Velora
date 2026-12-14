@@ -3,6 +3,7 @@ import base64
 import binascii
 import hashlib
 import json
+import re
 from urllib.parse import parse_qsl, unquote, urlsplit
 from uuid import UUID
 
@@ -13,6 +14,7 @@ class ProfileError(ValueError):
 
 INVALID = "The VPN profile is invalid."
 UNSUPPORTED = "This VPN protocol or transport is unsupported."
+ECH_CONFIG = "The VPN profile carries an ECH configuration that the tunnel cannot use."
 MAX_BYTES = 4 * 1024 * 1024
 TYPES = {"vless", "vmess", "shadowsocks", "trojan", "hysteria", "hysteria2", "tuic"}
 
@@ -52,13 +54,35 @@ def truth(value):
     raise ProfileError(INVALID)
 
 
+def spki_pins(query):
+    """Collect the pinned subject public keys of a link in the hexadecimal form the engine expects."""
+    pins = []
+    for key in ("pinSHA256", "pin-sha256", "pinnedPeerCertSha256"):
+        for value in str(query.get(key) or "").split(","):
+            value = value.strip().lower().removeprefix("sha256:").removeprefix("sha256/").replace(":", "")
+            if not value:
+                continue
+            if not re.fullmatch(r"[0-9a-f]{64}", value):
+                raise ProfileError(INVALID)
+            pins.append(value)
+    return pins
+
+
+def ech_option(query):
+    """Turn an ECH request into the engine option, refusing a configuration the tunnel cannot verify."""
+    value = (query.get("ech") or query.get("echConfig") or "").strip()
+    if not value or value.lower() in ("0", "false", "no", "off", "none"):
+        return {}
+    if value.lower() in ("1", "true", "yes", "on", "enable"):
+        return {"enabled": True}
+    raise ProfileError(ECH_CONFIG)
+
+
 def tls_options(query, mode):
     """Translate supported TLS settings and reject protection options the engine cannot represent."""
     if mode in ("none", ""):
         return {}
     if mode not in ("tls", "reality"):
-        raise ProfileError(UNSUPPORTED)
-    if any(query.get(key) for key in ("pinSHA256", "pin-sha256", "ech", "echConfig", "pinnedPeerCertSha256")):
         raise ProfileError(UNSUPPORTED)
     tls = {"enabled": True}
     name = query.get("sni") or query.get("peer") or query.get("serverName")
@@ -68,6 +92,12 @@ def tls_options(query, mode):
         tls["insecure"] = True
     if query.get("alpn"):
         tls["alpn"] = [p.strip() for p in query["alpn"].split(",") if p.strip()]
+    pins = spki_pins(query)
+    if pins:
+        tls["certificate_public_key_sha256"] = pins
+    ech = ech_option(query)
+    if ech:
+        tls["ech"] = ech
     if mode == "reality":
         if not query.get("pbk"):
             raise ProfileError(INVALID)
@@ -222,10 +252,13 @@ def native_server(item):
     if out.get("plugin") not in (None, "", "obfs-local", "v2ray-plugin"):
         raise ProfileError(UNSUPPORTED)
     tls = out.get("tls", {})
-    if tls.keys() - {"enabled", "server_name", "insecure", "disable_sni", "alpn", "utls", "reality",
+    if tls.keys() - {"enabled", "server_name", "insecure", "disable_sni", "alpn", "utls", "reality", "ech",
                      "min_version", "max_version", "certificate", "certificate_public_key_sha256"}:
         raise ProfileError(UNSUPPORTED)
     if tls.get("reality", {}).keys() - {"enabled", "public_key", "short_id"} or tls.get("utls", {}).keys() - {"enabled", "fingerprint"}:
+        raise ProfileError(UNSUPPORTED)
+    ech = tls.get("ech")
+    if ech is not None and (not isinstance(ech, dict) or set(ech) - {"enabled", "config"}):
         raise ProfileError(UNSUPPORTED)
     trans = out.get("transport", {})
     if trans and (trans.get("type") not in {"ws", "grpc", "http", "httpupgrade", "quic"} or
