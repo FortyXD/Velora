@@ -14,6 +14,8 @@ import Quickshell.Hyprland
 Scope {
     id: overviewScope
     property bool dontAutoCancelSearch: false
+    // Whether the overview is allowed to react to a focus dismissal right now
+    property bool dismissArmed: false
 
     PanelWindow {
         id: panelWindow
@@ -51,20 +53,42 @@ Scope {
                 if (!GlobalStates.overviewOpen) {
                     searchWidget.disableExpandAnimation();
                     overviewScope.dontAutoCancelSearch = false;
+                    overviewScope.dismissArmed = false;
+                    dismissArm.stop();
                     GlobalFocusGrab.removeDismissable(panelWindow);
                 } else {
                     if (!overviewScope.dontAutoCancelSearch) {
                         searchWidget.cancelSearch();
                     }
-                    GlobalFocusGrab.addDismissable(panelWindow);
                     if (!Assistant.panelOpen) Qt.callLater(searchWidget.focusSearchInput);
+                    dismissArm.restart();
                 }
+            }
+        }
+
+        // Hyprland shuffles focus while the panel is still being revealed: the sidebar drops its
+        // keyboard focus in the same tick the overview takes it, and the search field is focused
+        // one tick later. Registering the dismissable immediately turned that internal move into
+        // a dismissal, so a four-finger swipe up opened the overview and closed it again. The
+        // grace period is the same one modules/ii/overlay/Overlay.qml uses for its grab.
+        Timer {
+            id: dismissArm
+            interval: Appearance.animation.elementMoveFast.duration
+            onTriggered: {
+                if (!GlobalStates.overviewOpen) return;
+                GlobalFocusGrab.addDismissable(panelWindow);
+                overviewScope.dismissArmed = true;
             }
         }
 
         Connections {
             target: GlobalFocusGrab
             function onDismissed() {
+                if (!overviewScope.dismissArmed) {
+                    // The reveal is not over; grab again once the panel settles.
+                    if (GlobalStates.overviewOpen) dismissArm.restart();
+                    return;
+                }
                 GlobalStates.overviewOpen = false;
             }
         }
