@@ -126,7 +126,7 @@ PopupWindow {
         Behavior on centerX {
             enabled: root.shown
             NumberAnimation {
-                duration: 160
+                duration: Appearance.scaledDuration(160)
                 easing.type: Easing.OutCubic
             }
         }

@@ -35,7 +35,7 @@ Item {
     property real amount: magnifying ? 1 : 0
     Behavior on amount {
         NumberAnimation {
-            duration: 200
+            duration: Appearance.scaledDuration(200)
             easing.type: Easing.OutCubic
         }
     }

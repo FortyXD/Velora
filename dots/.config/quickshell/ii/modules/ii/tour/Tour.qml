@@ -385,7 +385,7 @@ Scope {
                                                 border.color: Appearance.colors.colPrimary
                                                 visible: !taskRow.done
                                                 SequentialAnimation on opacity {
-                                                    running: taskRow.current
+                                                    running: taskRow.current && Appearance.animationSpeed > 0
                                                     loops: Animation.Infinite
                                                     NumberAnimation { to: 0.3; duration: 650; easing.type: Easing.InOutSine }
                                                     NumberAnimation { to: 1; duration: 650; easing.type: Easing.InOutSine }
@@ -420,7 +420,7 @@ Scope {
                                             pixelSize: 15
                                             transformOrigin: Item.Center
                                             SequentialAnimation on scale {
-                                                running: taskRow.current
+                                                running: taskRow.current && Appearance.animationSpeed > 0
                                                 loops: Animation.Infinite
                                                 PauseAnimation { duration: 900 }
                                                 NumberAnimation { to: 0.9; duration: 110; easing.type: Easing.OutQuad }
@@ -435,7 +435,7 @@ Scope {
                                             color: Appearance.colors.colPrimary
                                             transform: Translate { id: nudge }
                                             SequentialAnimation {
-                                                running: taskRow.current && !!taskRow.modelData.gesture
+                                                running: taskRow.current && !!taskRow.modelData.gesture && Appearance.animationSpeed > 0
                                                 loops: Animation.Infinite
                                                 NumberAnimation { target: nudge; property: "y"; to: taskRow.modelData.gesture === "swipe_up" ? -6 : 6; duration: 500; easing.type: Easing.OutCubic }
                                                 NumberAnimation { target: nudge; property: "y"; to: 0; duration: 500; easing.type: Easing.InCubic }

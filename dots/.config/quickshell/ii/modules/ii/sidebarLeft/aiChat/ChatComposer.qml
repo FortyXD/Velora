@@ -25,7 +25,7 @@ Rectangle {
             spacing: 8
             MaterialSymbol {
                 text: "progress_activity"; iconSize: 16; color: Appearance.colors.colSubtext
-                RotationAnimation on rotation { from: 0; to: 360; duration: 1800; loops: Animation.Infinite; running: SidebarChat.busy }
+                RotationAnimation on rotation { from: 0; to: 360; duration: 1800; loops: Animation.Infinite; running: SidebarChat.busy && Appearance.animationSpeed > 0 }
             }
             StyledText {
                 objectName: "sidebarChatStatus"

@@ -1,4 +1,5 @@
 import qs.services
+import qs.modules.common
 import QtQuick
 import Quickshell
 
@@ -30,14 +31,14 @@ Item {
         move: Transition {
             NumberAnimation {
                 property: "x"
-                duration: 320
+                duration: Appearance.scaledDuration(320)
                 easing.type: Easing.OutCubic
             }
         }
         moveDisplaced: Transition {
             NumberAnimation {
                 property: "x"
-                duration: 320
+                duration: Appearance.scaledDuration(320)
                 easing.type: Easing.OutCubic
             }
         }
