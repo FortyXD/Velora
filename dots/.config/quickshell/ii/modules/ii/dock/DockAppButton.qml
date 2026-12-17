@@ -42,7 +42,7 @@ DockTile {
         property: "appear"
         from: 0
         to: 1
-        duration: 340
+        duration: Appearance.scaledDuration(340)
         easing.type: Easing.OutCubic
     }
     SequentialAnimation {
@@ -56,7 +56,7 @@ DockTile {
             target: root
             property: "appear"
             to: 0
-            duration: 280
+            duration: Appearance.scaledDuration(280)
             easing.type: Easing.InOutCubic
         }
         PropertyAction {

@@ -36,8 +36,11 @@ Rectangle {
     property double leapRotation: 0
     rotation: pullRotation + continuousRotation + leapRotation
 
+    // A busy marker, not information: with motion off it stays still instead of burning frames
+    readonly property bool spinning: root.loading && Appearance.animationSpeed > 0
+
     RotationAnimation on continuousRotation {
-        running: root.loading
+        running: root.spinning
         duration: 12000
         easing.type: Easing.Linear
         loops: Animation.Infinite
@@ -45,8 +48,8 @@ Rectangle {
         to: 360
     }
     Timer {
-        interval: 800
-        running: root.loading
+        interval: Appearance.scaledDuration(800)
+        running: root.spinning
         repeat: true
         onTriggered: leapAnimation.start()
     }

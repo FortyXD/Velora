@@ -95,7 +95,7 @@ Item {
         // used solely as a shadow source can otherwise miss its initial paint.
         sourceComponent: root.useSineCookie ? sineFace : polygonFace
         RotationAnimation on rotation {
-            running: !root.preview && root.options.constantlyRotate && !PowerSaving.cutAnimations
+            running: !root.preview && root.options.constantlyRotate && !PowerSaving.cutAnimations && Appearance.animationSpeed > 0
             paused: running && root.updatesPaused
             duration: 30000
             easing.type: Easing.Linear

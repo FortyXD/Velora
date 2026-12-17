@@ -49,7 +49,7 @@ Item {
 
     Behavior on pressAmount {
         NumberAnimation {
-            duration: 120
+            duration: Appearance.scaledDuration(120)
             easing.type: Easing.OutCubic
         }
     }
@@ -131,19 +131,19 @@ Item {
         scale: root.showIndicator ? 1 : 0.3
         Behavior on opacity {
             NumberAnimation {
-                duration: 200
+                duration: Appearance.scaledDuration(200)
                 easing.type: Easing.OutCubic
             }
         }
         Behavior on scale {
             NumberAnimation {
-                duration: 260
+                duration: Appearance.scaledDuration(260)
                 easing.type: Easing.OutBack
             }
         }
         Behavior on color {
             ColorAnimation {
-                duration: 200
+                duration: Appearance.scaledDuration(200)
             }
         }
     }
@@ -155,18 +155,18 @@ Item {
             target: root
             property: "bounceOffset"
             to: root.dock.bounceHeight
-            duration: 300
+            duration: Appearance.scaledDuration(300)
             easing.type: Easing.OutQuad
         }
         NumberAnimation {
             target: root
             property: "bounceOffset"
             to: 0
-            duration: 300
+            duration: Appearance.scaledDuration(300)
             easing.type: Easing.InQuad
         }
         PauseAnimation {
-            duration: 90
+            duration: Appearance.scaledDuration(90)
         }
         onFinished: {
             if (root.attentionBounces > 0) root.attentionBounces--;

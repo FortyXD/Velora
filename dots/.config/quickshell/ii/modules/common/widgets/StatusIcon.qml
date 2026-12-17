@@ -52,6 +52,8 @@ Item {
         }
 
         RotationAnimation on rotation {
+            // Deliberately not gated on Appearance.animationSpeed: this ring only exists while a
+            // link is negotiating, and the file is unit-tested without the shell singletons.
             running: root.busy && root.visible
             loops: Animation.Infinite
             from: 0

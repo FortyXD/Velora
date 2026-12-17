@@ -117,7 +117,8 @@ Scope {
 
     Timer {
         id: exitTimer
-        interval: Config.options.lock.animations === "full" ? 300 : 180
+        // Must match LockElementHost.exitAnim, which scales with the motion speed
+        interval: Appearance.scaledDuration(Config.options.lock.animations === "full" ? 300 : 180)
         onTriggered: root.finishUnlock()
     }
 

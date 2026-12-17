@@ -106,7 +106,8 @@ Item {
             return;
         }
         host.enter = 0;
-        enterAnim.delay = host.full ? 120 + host.order * 55 : 0;
+        // The stagger must shrink with the motion speed, or a slowed shell outruns the exit timer
+        enterAnim.delay = Appearance.scaledDuration(host.full ? 120 + host.order * 55 : 0);
         enterAnim.start();
     }
 
@@ -143,7 +144,7 @@ Item {
         target: host
         property: "exit"
         to: 1
-        duration: host.full ? 280 : 180
+        duration: Appearance.scaledDuration(host.full ? 280 : 180)
         easing.type: Easing.BezierSpline
         easing.bezierCurve: Appearance.animationCurves.emphasizedAccel
     }

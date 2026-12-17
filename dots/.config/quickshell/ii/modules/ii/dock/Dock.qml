@@ -55,7 +55,7 @@ Scope {
             onRevealChanged: {
                 slideAnim.stop();
                 slideAnim.to = reveal ? 0 : hiddenOffset;
-                slideAnim.duration = reveal ? 380 : 260;
+                slideAnim.duration = Appearance.scaledDuration(reveal ? 380 : 260);
                 slideAnim.easing.bezierCurve = reveal ? Appearance.animationCurves.emphasizedDecel : Appearance.animationCurves.emphasizedAccel;
                 slideAnim.start();
             }
@@ -64,6 +64,7 @@ Scope {
                 id: slideAnim
                 target: dockWindow
                 property: "hideOffset"
+                duration: Appearance.scaledDuration(380)   // onRevealChanged overwrites it per direction
                 easing.type: Easing.BezierSpline
             }
 
@@ -225,7 +226,7 @@ Scope {
                         visible: opacity > 0
                         Behavior on opacity {
                             NumberAnimation {
-                                duration: nameLabel.shown ? 120 : 80
+                                duration: Appearance.scaledDuration(nameLabel.shown ? 120 : 80)
                             }
                         }
 
